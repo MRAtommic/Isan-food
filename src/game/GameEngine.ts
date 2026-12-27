@@ -212,6 +212,7 @@ export class GameEngine {
     this.world = new IsanWorld(container);
 
     this.bindEvents();
+    this.sound.setOnRadioEnded(() => this.advanceRadioAuto());
     this.loadSettings();
     this.loadSaveState();
     this.world.setGraphicsQuality(this.graphicsQuality);
@@ -523,8 +524,8 @@ export class GameEngine {
     this.sound.playRadioClick();
     this.sound.setRadio(this.radioOn, this.radioStation);
     this.world.setRadioPlaying(this.radioOn);
-    const st = RADIO_STATIONS[this.radioStation];
-    this.showToast(this.radioOn ? `เปิดวิทยุ: ${st.freq} ${st.nameTh}` : 'ปิดวิทยุร้านแล้ว', this.radioOn ? 'green' : 'gold');
+    const st = RADIO_STATIONS[this.radioStation % RADIO_STATIONS.length];
+    this.showToast(this.radioOn ? `เปิดเพลง: ${st.nameTh} (${st.freq})` : 'ปิดวิทยุร้านแล้ว', this.radioOn ? 'green' : 'gold');
     this.emit();
   }
 
@@ -536,8 +537,19 @@ export class GameEngine {
     this.sound.setRadio(true, this.radioStation);
     this.world.setRadioPlaying(true);
     const st = RADIO_STATIONS[this.radioStation];
-    this.showToast(`เปลี่ยนคลื่นวิทยุ: ${st.freq} ${st.nameTh}`, 'gold');
+    this.showToast(`กำลังเล่น: ${st.nameTh} (${st.freq})`, 'gold');
     this.saveState();
+    this.emit();
+  }
+
+  private advanceRadioAuto(): void {
+    if (!this.radioOn) return;
+    this.radioStation = (this.radioStation + 1) % RADIO_STATIONS.length;
+    this.sound.setRadio(true, this.radioStation);
+    const st = RADIO_STATIONS[this.radioStation];
+    if (this.phase === 'playing') {
+      this.showToast(`เพลงถัดไป: ${st.nameTh} (${st.freq})`, 'gold');
+    }
     this.emit();
   }
 
@@ -978,7 +990,8 @@ export class GameEngine {
       this.spawnPop(MORTAR_POS.clone().add(new THREE.Vector3(0, 0.48, 0)), 'ตำนัวเป๊ะ!');
     }
     this.mortar.pounds = Math.min(this.mortar.targetPounds, this.mortar.pounds + power);
-    this.sound.playMortarPound(inSweet ? 1.25 : 0.95 + Math.random() * 0.15);
+    const fillRatio = Math.min(1, this.mortar.ingredientsAdded.length / 7);
+    this.sound.playMortarPound(inSweet ? 1.32 : 1.05 + Math.random() * 0.14, fillRatio, inSweet);
     this.world.triggerPestlePound();
     if (this.mortar.pounds >= this.mortar.targetPounds) {
       this.mortar.readyToPlate = true;

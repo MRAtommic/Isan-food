@@ -41,16 +41,20 @@ export class GameUI {
         <div class="loading-track"><div class="loading-fill" data-role="loading-fill" style="width:0%"></div></div>
       </div>
       <div class="title-screen hidden" data-role="title">
-        <div class="title-eyebrow">ISAN COURTYARD KITCHEN</div>
-        <h1 class="title-heading">ครัวอีสาน</h1>
-        <p class="title-subtitle">ร้านส้มตำเตาถ่านริมทุ่งยามอัสดง เลือกวัตถุดิบลงครก ตำให้เข้าที่ ปิ้งไก่หอมกรุ่น และเดินข้ามถนนไปตลาดได้</p>
-        <div class="title-actions">
-          <button class="btn-primary" data-action="start">${iconSvg('mortar', 18)}<span>เปิดร้าน</span></button>
-          <button class="btn-secondary hidden" data-action="reset-save" data-role="reset-save">เริ่มร้านใหม่</button>
-          <button class="btn-secondary" data-action="toggle-fullscreen" data-role="title-fullscreen">${iconSvg('fullscreen', 16)}<span>เต็มจอ</span></button>
-          <button class="btn-secondary" data-action="install-app" data-role="title-install">${iconSvg('install', 16)}<span>ติดตั้งแอป</span></button>
-          <button class="btn-secondary" data-action="drawer-settings" data-role="title-settings">${iconSvg('settings', 16)}<span>ตั้งค่า</span></button>
-          <span class="title-controls-note">มือถือใช้จอยซ้ายมือ · กดปุ่มมุมมองด้านบนสลับ 1st/3rd · คอมใช้ WASD</span>
+        <div class="title-topbar">
+          <button class="title-util-btn" data-action="toggle-fullscreen" data-role="title-fullscreen" title="เล่นเต็มจอ">${iconSvg('fullscreen', 16)}<span class="hide-sm">เต็มจอ</span></button>
+          <button class="title-util-btn" data-action="install-app" data-role="title-install" title="ติดตั้งเป็นแอป">${iconSvg('install', 16)}<span>ติดตั้งแอป</span></button>
+          <button class="title-util-btn" data-action="drawer-settings" data-role="title-settings" title="ตั้งค่าเกม">${iconSvg('settings', 16)}<span class="hide-sm">ตั้งค่า</span></button>
+        </div>
+        <div class="title-hero">
+          <div class="title-eyebrow">ISAN COURTYARD KITCHEN</div>
+          <h1 class="title-heading">ครัวอีสาน</h1>
+          <p class="title-subtitle">ร้านส้มตำเตาถ่านริมทุ่งยามอัสดง — ตำครกสด ปิ้งไก่หอมกรุ่น และเดินตลาดสดได้จริง</p>
+          <div class="title-actions">
+            <button class="btn-primary title-play-btn" data-action="start" data-role="title-start">${iconSvg('mortar', 18)}<span>เปิดร้าน</span></button>
+            <button class="btn-secondary title-reset-btn hidden" data-action="reset-save" data-role="reset-save">เริ่มร้านใหม่</button>
+          </div>
+          <p class="title-controls-note">มือถือใช้จอยซ้ายมือ · ปุ่มมุมมองด้านบนสลับ 1st/3rd · คอมใช้ WASD</p>
         </div>
       </div>
       <div data-role="hud"></div>
@@ -281,8 +285,14 @@ export class GameUI {
     this.loadingFillEl.style.width = `${Math.round(snap.loadProgress * 100)}%`;
     this.loadingEl.classList.toggle('hidden', snap.ready);
     this.titleEl.classList.toggle('hidden', !(snap.phase === 'title' && snap.ready));
+    const startLabel = this.titleEl.querySelector<HTMLElement>('[data-role="title-start"] span');
+    if (startLabel) startLabel.textContent = snap.hasSave ? 'เล่นต่อ' : 'เปิดร้าน';
     const resetBtn = this.titleEl.querySelector<HTMLElement>('[data-role="reset-save"]');
     if (resetBtn) resetBtn.classList.toggle('hidden', !snap.hasSave);
+    const fsBtn = this.titleEl.querySelector<HTMLElement>('[data-role="title-fullscreen"]');
+    if (fsBtn) {
+      fsBtn.innerHTML = `${iconSvg(this.isFullscreen ? 'exit-fullscreen' : 'fullscreen', 16)}<span class="hide-sm">${this.isFullscreen ? 'ออกเต็มจอ' : 'เต็มจอ'}</span>`;
+    }
 
     // Show thumb joystick cleanly ONLY during active overview exploration (hidden in mortar/grill/drawer)
     const showJoy = snap.phase === 'playing' && snap.cameraMode === 'overview' && snap.activeDrawer === 'none';
@@ -451,12 +461,12 @@ export class GameUI {
               <span class="status-dot ${snap.shopOpen ? 'open' : 'closed'}"></span>
               <span class="hide-sm">${snap.shopOpen ? 'เปิดร้าน' : 'ปิดร้าน'}</span>
             </button>
-            <button class="hud-btn desktop-only ${snap.radioOn ? 'radio-live' : ''}" data-action="toggle-radio" title="เปิด/ปิด วิทยุอีสาน (${stInfo.freq})">
-              ${iconSvg('radio', 15)}<span>${snap.radioOn ? stInfo.freq : 'วิทยุปิด'}</span>
+            <button class="hud-btn desktop-only ${snap.radioOn ? 'radio-live' : ''}" data-action="toggle-radio" title="เปิด/ปิด เพลงอีสาน (${stInfo.nameTh})">
+              ${iconSvg('radio', 15)}<span>${snap.radioOn ? stInfo.nameTh : 'วิทยุปิด'}</span>
             </button>
             ${
               snap.radioOn
-                ? `<button class="hud-btn desktop-only" data-action="next-radio" title="เปลี่ยนคลื่น (R)"><span>เปลี่ยนคลื่น</span></button>`
+                ? `<button class="hud-btn desktop-only" data-action="next-radio" title="เปลี่ยนเพลงอีสานถัดไป (R)"><span>เปลี่ยนเพลง</span></button>`
                 : ''
             }
             <button class="hud-btn" data-action="cycle-view" title="เปลี่ยนมุมมองกล้อง (V)">
@@ -519,10 +529,6 @@ export class GameUI {
       // Slim horizontal mobile order rail (hidden when empty so ZERO wasted screen space!)
       if (snap.orders.length > 0 && snap.cameraMode === 'overview' && snap.activeDrawer === 'none') {
         parts.push(`<div class="mobile-orders mobile-only">${orderSlips}</div>`);
-      }
-
-      if (snap.toast) {
-        parts.push(`<div class="toast ${snap.toast.tone}">${snap.toast.text}</div>`);
       }
 
       if (snap.cameraMode === 'overview' && snap.viewPerspective === 'fp') {
@@ -766,8 +772,8 @@ export class GameUI {
             <div class="menu-grid">
               <button class="menu-tile" data-action="cycle-view">${iconSvg('camera', 20)}<span>เปลี่ยนมุมมอง (${viewTag})</span></button>
               <button class="menu-tile" data-action="toggle-fullscreen">${iconSvg(this.isFullscreen ? 'exit-fullscreen' : 'fullscreen', 20)}<span>${this.isFullscreen ? 'ออกเต็มจอ' : 'เล่นเต็มจอ'}</span></button>
-              <button class="menu-tile" data-action="toggle-radio">${iconSvg('radio', 20)}<span>${snap.radioOn ? `วิทยุ: ${stInfo.freq}` : 'เปิดวิทยุอีสาน'}</span></button>
-              <button class="menu-tile" data-action="next-radio">${iconSvg('volume', 20)}<span>เปลี่ยนคลื่นเพลง</span></button>
+              <button class="menu-tile" data-action="toggle-radio">${iconSvg('radio', 20)}<span>${snap.radioOn ? `${stInfo.nameTh}` : 'เปิดเพลงอีสาน'}</span></button>
+              <button class="menu-tile" data-action="next-radio">${iconSvg('volume', 20)}<span>เปลี่ยนเพลง (${stInfo.freq})</span></button>
               <button class="menu-tile" data-action="drawer-quests">${iconSvg('quest', 20)}<span>ภารกิจชาวตลาด</span></button>
               <button class="menu-tile" data-action="drawer-recipes">${iconSvg('book', 20)}<span>สมุดสูตรของพ่อ</span></button>
               <button class="menu-tile" data-action="drawer-upgrades">${iconSvg('upgrade', 20)}<span>อัพเกรดร้าน</span></button>
@@ -1036,6 +1042,11 @@ export class GameUI {
           </div>
         `);
       }
+    }
+
+    // Show toast cleanly across ALL phases (Title Screen, Story, Gameplay!)
+    if (snap.toast) {
+      parts.push(`<div class="toast ${snap.toast.tone}">${snap.toast.text}</div>`);
     }
 
     // Settings drawer works seamlessly on BOTH Title Screen AND During Gameplay!

@@ -5,6 +5,7 @@ import { RADIO_STATIONS } from './types';
  */
 export class SoundEngine {
   private ctx: AudioContext | null = null;
+  private sfxBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private ambienceGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
@@ -14,6 +15,7 @@ export class SoundEngine {
   private radioOn = false;
   private radioStation = 0;
   private radioSpatialFactor = 1.0; // 1.0 in restaurant -> 0.25 across street
+  private onRadioEndedCb: (() => void) | null = null;
   private rainActive = false;
   private muted = false;
   private started = false;
@@ -28,6 +30,18 @@ export class SoundEngine {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     this.ctx = new AudioCtx();
+    // Punchy warm master dynamics compressor so mortar impacts feel loud, crisp & physical without clipping!
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -10;
+    comp.knee.value = 14;
+    comp.ratio.value = 5.5;
+    comp.attack.value = 0.002;
+    comp.release.value = 0.12;
+    const bus = this.ctx.createGain();
+    bus.gain.value = 1.15;
+    bus.connect(comp);
+    comp.connect(this.ctx.destination);
+    this.sfxBus = bus;
     this.noiseBuffer = this.createNoiseBuffer(2.0);
     this.startAmbience();
     this.started = true;
@@ -47,7 +61,11 @@ export class SoundEngine {
     this.applyRadioSpatial();
   }
 
-  /** Toggle / switch the 3D Isan Counter Radio station */
+  setOnRadioEnded(cb: () => void): void {
+    this.onRadioEndedCb = cb;
+  }
+
+  /** Toggle / switch the 3D Isan Counter Radio playlist (auto-advances when song ends!) */
   setRadio(on: boolean, stationIndex: number): void {
     this.unlock();
     const stIdx = ((stationIndex % RADIO_STATIONS.length) + RADIO_STATIONS.length) % RADIO_STATIONS.length;
@@ -63,9 +81,14 @@ export class SoundEngine {
     const st = RADIO_STATIONS[stIdx];
     if (!this.radioEl) {
       const audio = new Audio(st.url);
-      audio.loop = true;
+      audio.loop = false;
       audio.crossOrigin = 'anonymous';
       audio.muted = this.muted;
+      audio.onended = () => {
+        if (this.radioOn && this.onRadioEndedCb) {
+          this.onRadioEndedCb();
+        }
+      };
       this.radioEl = audio;
       if (this.ctx) {
         try {
@@ -74,14 +97,14 @@ export class SoundEngine {
           lp.type = 'lowpass';
           lp.frequency.value = 18000;
           const gain = this.ctx.createGain();
-          gain.gain.value = this.muted ? 0 : 0.34;
+          gain.gain.value = this.muted ? 0 : 0.36;
           src.connect(lp);
           lp.connect(gain);
           gain.connect(this.ctx.destination);
           this.radioFilter = lp;
           this.radioGain = gain;
         } catch {
-          audio.volume = 0.34;
+          audio.volume = 0.36;
         }
       }
       void audio.play().catch(() => {});
@@ -175,43 +198,131 @@ export class SoundEngine {
     rainSrc.start();
   }
 
-  /** Authentic wooden pestle hitting clay mortar (โป๊ก!) */
-  playMortarPound(intensity = 1): void {
+  /**
+   * Realistic 5-layer Thai Terracotta Mortar & Hardwood Pestle pound ("ป๊อก! ซวบ!")
+   * Includes clay cavity knock, counter sub-thump, woody pestle transient, wet papaya-lime squish,
+   * and double-tap mortar-rim clack on Sweet-Spot hits!
+   */
+  playMortarPound(intensity = 1, fillRatio = 0.55, isSweet = false): void {
     if (this.muted || !this.ctx || !this.noiseBuffer) return;
+    const out = this.sfxBus ?? this.ctx.destination;
     const t = this.ctx.currentTime;
-    const pitchJitter = 0.92 + Math.random() * 0.16;
+    const pitchJitter = 0.94 + Math.random() * 0.12;
+    // Fuller mortar sounds slightly deeper & juicier!
+    const fillDrop = 1.0 - Math.min(1, Math.max(0, fillRatio)) * 0.14;
+    const gainScale = Math.min(1.45, Math.max(0.85, intensity));
 
-    // Resonant terracotta thump
-    const osc = this.ctx.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(245 * pitchJitter, t);
-    osc.frequency.exponentialRampToValueAtTime(92 * pitchJitter, t + 0.095);
+    // Layer 1: Chesty wooden counter & terracotta base sub-thump (150Hz -> 58Hz)
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(158 * pitchJitter * fillDrop, t);
+    sub.frequency.exponentialRampToValueAtTime(56 * fillDrop, t + 0.085);
+    const subG = this.ctx.createGain();
+    subG.gain.setValueAtTime(0.001, t);
+    subG.gain.linearRampToValueAtTime(0.68 * gainScale, t + 0.003);
+    subG.gain.exponentialRampToValueAtTime(0.001, t + 0.115);
+    sub.connect(subG);
+    subG.connect(out);
+    sub.start(t);
+    sub.stop(t + 0.125);
 
-    const g1 = this.ctx.createGain();
-    g1.gain.setValueAtTime(0.32 * intensity, t);
-    g1.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    // Layer 2: Authentic hollow terracotta clay cavity "ป๊อก!" resonance (370Hz -> 185Hz + 790Hz overtone)
+    const clay1 = this.ctx.createOscillator();
+    clay1.type = 'triangle';
+    clay1.frequency.setValueAtTime(385 * pitchJitter * fillDrop, t);
+    clay1.frequency.exponentialRampToValueAtTime(182 * pitchJitter * fillDrop, t + 0.055);
+    const clay1Bp = this.ctx.createBiquadFilter();
+    clay1Bp.type = 'bandpass';
+    clay1Bp.frequency.value = 340 * fillDrop;
+    clay1Bp.Q.value = 2.4;
+    const clay1G = this.ctx.createGain();
+    clay1G.gain.setValueAtTime(0.001, t);
+    clay1G.gain.linearRampToValueAtTime(0.75 * gainScale, t + 0.002);
+    clay1G.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
+    clay1.connect(clay1Bp);
+    clay1Bp.connect(clay1G);
+    clay1G.connect(out);
+    clay1.start(t);
+    clay1.stop(t + 0.105);
 
-    osc.connect(g1);
-    g1.connect(this.ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.13);
+    const clay2 = this.ctx.createOscillator();
+    clay2.type = 'sine';
+    clay2.frequency.setValueAtTime(840 * pitchJitter, t);
+    clay2.frequency.exponentialRampToValueAtTime(490 * pitchJitter, t + 0.038);
+    const clay2G = this.ctx.createGain();
+    clay2G.gain.setValueAtTime(0.28 * gainScale, t);
+    clay2G.gain.exponentialRampToValueAtTime(0.001, t + 0.048);
+    clay2.connect(clay2G);
+    clay2G.connect(out);
+    clay2.start(t);
+    clay2.stop(t + 0.055);
 
-    // Woody slap transient
-    const click = this.ctx.createBufferSource();
-    click.buffer = this.noiseBuffer;
-    const bp = this.ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 1150 * pitchJitter;
-    bp.Q.value = 3.2;
-    const g2 = this.ctx.createGain();
-    g2.gain.setValueAtTime(0.18 * intensity, t);
-    g2.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+    // Layer 3: Sharp hardwood pestle impact crack ("ป๊อก!" crisp attack transient)
+    const knock = this.ctx.createBufferSource();
+    knock.buffer = this.noiseBuffer;
+    const knockBp = this.ctx.createBiquadFilter();
+    knockBp.type = 'bandpass';
+    knockBp.frequency.value = 1750 * pitchJitter;
+    knockBp.Q.value = 2.2;
+    const knockG = this.ctx.createGain();
+    knockG.gain.setValueAtTime(0.001, t);
+    knockG.gain.linearRampToValueAtTime(0.62 * gainScale, t + 0.002);
+    knockG.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+    knock.connect(knockBp);
+    knockBp.connect(knockG);
+    knockG.connect(out);
+    knock.start(t, Math.random() * 0.8, 0.04);
 
-    click.connect(bp);
-    bp.connect(g2);
-    g2.connect(this.ctx.destination);
-    click.start(t);
-    click.stop(t + 0.055);
+    // Layer 4: Juicy Som Tam papaya-tomato-lime wet squish & crunch ("แฉะ! ซวบ!")
+    if (fillRatio > 0.05) {
+      const wetAmt = 0.32 + Math.min(1, fillRatio) * 0.42;
+      const squish = this.ctx.createBufferSource();
+      squish.buffer = this.noiseBuffer;
+      const sqBp = this.ctx.createBiquadFilter();
+      sqBp.type = 'bandpass';
+      sqBp.frequency.setValueAtTime(680 * pitchJitter, t + 0.008);
+      sqBp.frequency.exponentialRampToValueAtTime(2450 * pitchJitter, t + 0.075);
+      sqBp.frequency.exponentialRampToValueAtTime(920, t + 0.135);
+      sqBp.Q.value = 1.9;
+      const sqG = this.ctx.createGain();
+      sqG.gain.setValueAtTime(0.001, t + 0.006);
+      sqG.gain.linearRampToValueAtTime(wetAmt * gainScale, t + 0.022);
+      sqG.gain.exponentialRampToValueAtTime(0.001, t + 0.145);
+      squish.connect(sqBp);
+      sqBp.connect(sqG);
+      sqG.connect(out);
+      squish.start(t + 0.006, Math.random() * 0.9, 0.16);
+    }
+
+    // Layer 5: On Sweet-Spot hit, authentic double-tap wooden pestle-rim clack ("ป๊อก-แกร๊ก!")
+    if (isSweet) {
+      const t2 = t + 0.052;
+      const rim = this.ctx.createOscillator();
+      rim.type = 'triangle';
+      rim.frequency.setValueAtTime(1180 * pitchJitter, t2);
+      rim.frequency.exponentialRampToValueAtTime(690 * pitchJitter, t2 + 0.03);
+      const rimG = this.ctx.createGain();
+      rimG.gain.setValueAtTime(0.32, t2);
+      rimG.gain.exponentialRampToValueAtTime(0.001, t2 + 0.042);
+      rim.connect(rimG);
+      rimG.connect(out);
+      rim.start(t2);
+      rim.stop(t2 + 0.048);
+
+      const rimNoise = this.ctx.createBufferSource();
+      rimNoise.buffer = this.noiseBuffer;
+      const rBp = this.ctx.createBiquadFilter();
+      rBp.type = 'bandpass';
+      rBp.frequency.value = 2850;
+      rBp.Q.value = 3.2;
+      const rG = this.ctx.createGain();
+      rG.gain.setValueAtTime(0.36, t2);
+      rG.gain.exponentialRampToValueAtTime(0.001, t2 + 0.025);
+      rimNoise.connect(rBp);
+      rBp.connect(rG);
+      rG.connect(out);
+      rimNoise.start(t2, Math.random() * 0.7, 0.032);
+    }
   }
 
   playIngredientDrop(): void {
