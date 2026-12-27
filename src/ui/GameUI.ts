@@ -1,6 +1,18 @@
 import { GameEngine, WorldLabelData } from '../game/GameEngine';
 import { iconSvg } from '../icons';
-import { GameSnapshot, INGREDIENTS, RADIO_STATIONS, RECIPE_LEARN_BOOK, RECIPES, STORY_SCENES, TOWN_QUESTS } from '../types';
+import {
+  ACHIEVEMENTS,
+  DAILY_EVENTS,
+  GameSnapshot,
+  getChefRank,
+  getDishMasteryLevel,
+  INGREDIENTS,
+  RADIO_STATIONS,
+  RECIPE_LEARN_BOOK,
+  RECIPES,
+  STORY_SCENES,
+  TOWN_QUESTS,
+} from '../types';
 import { StoryPortrait3D } from './StoryPortrait3D';
 
 export class GameUI {
@@ -332,6 +344,14 @@ export class GameUI {
       snap.isRushHour,
       snap.viralBoost,
       snap.gardenReady,
+      snap.dailyEvent,
+      snap.dailyChallenge.id,
+      snap.dailyChallenge.progress,
+      snap.dailyChallenge.completed,
+      snap.totalServedLifetime,
+      snap.prestigeLevel,
+      snap.claimedAchievements.length,
+      snap.readyAchievements.length,
       snap.activeObjective.titleTh,
       snap.completedQuests.join(','),
       snap.activeDialogue?.speakerId ?? '',
@@ -476,7 +496,7 @@ export class GameUI {
               ${iconSvg(this.isFullscreen ? 'exit-fullscreen' : 'fullscreen', 16)}<span class="hide-sm">${this.isFullscreen ? 'ย่อจอ' : 'เต็มจอ'}</span>
             </button>
             <button class="hud-btn desktop-only ${snap.activeDrawer === 'quests' ? 'active' : ''}" data-action="drawer-quests">
-              ${iconSvg('quest', 16)}<span>ภารกิจ</span>
+              ${iconSvg('quest', 16)}<span>ภารกิจ${snap.readyAchievements.length > 0 ? ` (${snap.readyAchievements.length})` : ''}</span>
             </button>
             <button class="hud-btn desktop-only ${snap.activeDrawer === 'recipes' ? 'active' : ''}" data-action="drawer-recipes">
               ${iconSvg('book', 16)}<span>สมุดสูตร</span>
@@ -488,47 +508,54 @@ export class GameUI {
               ${iconSvg('staff', 16)}<span>พนักงาน</span>
             </button>
             <button class="hud-btn desktop-only ${snap.activeDrawer === 'settings' ? 'active' : ''}" data-action="drawer-settings" aria-label="ตั้งค่า">${iconSvg('settings', 16)}</button>
-            <button class="hud-btn mobile-only ${snap.activeDrawer === 'menu' ? 'active' : ''}" data-action="drawer-menu" aria-label="เมนู">
-              ${iconSvg('menu', 18)}
+            <button class="hud-btn mobile-only ${snap.activeDrawer === 'menu' ? 'active' : ''}" data-action="drawer-menu" aria-label="เมนู" style="position:relative">
+              ${iconSvg('menu', 18)}${snap.readyAchievements.length > 0 ? `<span class="notif-dot" aria-hidden="true"></span>` : ''}
             </button>
           </div>
         </header>
       `);
 
-      // Compact Guided Objective Bar + Live Status Badges (Combo Fever, Rush Hour, Rain, Viral)
-      if (snap.activeDrawer === 'none' && !snap.activeDialogue) {
+      // Unified Non-Overlapping Mobile Top Stack (Orders + Objective + Status Badges flow vertically — NEVER overlap!)
+      const showTopMeta = snap.activeDrawer === 'none' && !snap.activeDialogue;
+      const showMobileOrders = snap.orders.length > 0 && snap.cameraMode === 'overview' && snap.activeDrawer === 'none';
+      if (showTopMeta || showMobileOrders) {
         const badges: string[] = [];
+        if (snap.dailyEvent !== 'normal') {
+          badges.push(`<span class="status-chip event">${iconSvg('star', 11)}<span>${DAILY_EVENTS[snap.dailyEvent].shortTag}</span></span>`);
+        }
         if (snap.combo >= 2) {
           badges.push(
-            `<span class="status-chip fever">${iconSvg('flame', 12)}<span>คอมโบ ${snap.combo}${snap.feverMultiplier > 1 ? ` · x${snap.feverMultiplier.toFixed(2)}` : ''}</span></span>`
+            `<span class="status-chip fever">${iconSvg('flame', 11)}<span>คอมโบ ${snap.combo}${snap.feverMultiplier > 1 ? ` · x${snap.feverMultiplier.toFixed(2)}` : ''}</span></span>`
           );
         }
         if (snap.isRushHour) {
-          badges.push(`<span class="status-chip rush">${iconSvg('flame', 12)}<span>ช่วงพีคคนแน่น!</span></span>`);
+          badges.push(`<span class="status-chip rush">${iconSvg('flame', 11)}<span>ช่วงพีค!</span></span>`);
         }
-        if (snap.weather === 'rain') {
-          badges.push(`<span class="status-chip rain">${iconSvg('rain', 12)}<span>ฝนตก · ต้มแซ่บ +45%</span></span>`);
+        if (snap.weather === 'rain' && snap.dailyEvent !== 'rainy_pot') {
+          badges.push(`<span class="status-chip rain">${iconSvg('rain', 11)}<span>ฝนตก · ต้มแซ่บ +45%</span></span>`);
         }
         if (snap.viralBoost) {
-          badges.push(`<span class="status-chip viral">${iconSvg('star', 12)}<span>กระแสไวรัล!</span></span>`);
+          badges.push(`<span class="status-chip viral">${iconSvg('star', 11)}<span>ไวรัล!</span></span>`);
         }
         parts.push(`
-          <div class="objective-bar">
-            <div class="objective-pill">
-              <span class="obj-dot"></span>
-              <div class="obj-text">
-                <div class="obj-title">${snap.activeObjective.titleTh}</div>
-                <div class="obj-hint hide-sm">${snap.activeObjective.hintTh}</div>
-              </div>
-            </div>
-            ${badges.length > 0 ? `<div class="status-chips">${badges.join('')}</div>` : ''}
+          <div class="top-meta-stack">
+            ${showMobileOrders ? `<div class="mobile-orders mobile-only">${orderSlips}</div>` : ''}
+            ${
+              showTopMeta
+                ? `<div class="objective-bar">
+                    <div class="objective-pill">
+                      <span class="obj-dot"></span>
+                      <div class="obj-text">
+                        <div class="obj-title">${snap.activeObjective.titleTh}</div>
+                        <div class="obj-hint hide-sm">${snap.activeObjective.hintTh}</div>
+                      </div>
+                    </div>
+                    ${badges.length > 0 ? `<div class="status-chips">${badges.join('')}</div>` : ''}
+                  </div>`
+                : ''
+            }
           </div>
         `);
-      }
-
-      // Slim horizontal mobile order rail (hidden when empty so ZERO wasted screen space!)
-      if (snap.orders.length > 0 && snap.cameraMode === 'overview' && snap.activeDrawer === 'none') {
-        parts.push(`<div class="mobile-orders mobile-only">${orderSlips}</div>`);
       }
 
       if (snap.cameraMode === 'overview' && snap.viewPerspective === 'fp') {
@@ -577,9 +604,9 @@ export class GameUI {
         parts.push(`
           <div class="mortar-dock">
             <div class="mortar-head">
-              <div style="display:flex;flex-direction:column;gap:4px">
-                <span class="hud-label">แตะชื่อเมนูเพื่อใส่ส่วนผสมครบสูตรอัตโนมัติ (ฟรี) หรือเลือกหยิบทีละถ้วย:</span>
-                <div class="recipe-tabs" style="flex-wrap:wrap">${mortarTabs}</div>
+              <div class="mortar-head-left">
+                <span class="hud-label mortar-micro-hint">แตะชื่อเมนูใส่ครบสูตรฟรี หรือหยิบทีละถ้วย</span>
+                <div class="recipe-tabs swipe-strip">${mortarTabs}</div>
               </div>
               <button class="btn-secondary btn-icon-sm" data-action="cam-overview" aria-label="กลับ">${iconSvg('arrow-left', 15)}<span class="hide-sm">กลับ</span></button>
             </div>
@@ -643,9 +670,9 @@ export class GameUI {
         parts.push(`
           <div class="grill-dock">
             <div style="display:flex;flex-direction:column;gap:8px;width:100%">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-                <div class="recipe-tabs">${dishTabs}</div>
-                <button class="btn-secondary btn-compact" data-action="cam-overview">${iconSvg('arrow-left', 15)}<span>กลับ</span></button>
+              <div class="grill-head">
+                <div class="recipe-tabs swipe-strip">${dishTabs}</div>
+                <button class="btn-secondary btn-icon-sm" data-action="cam-overview" aria-label="กลับ">${iconSvg('arrow-left', 15)}<span class="hide-sm">กลับ</span></button>
               </div>
               <div class="grill-row">${cards}</div>
             </div>
@@ -812,6 +839,9 @@ export class GameUI {
           </div>
         `);
       } else if (snap.activeDrawer === 'quests') {
+        const dc = snap.dailyChallenge;
+        const dcPct = Math.min(100, Math.round((dc.progress / Math.max(1, dc.target)) * 100));
+        const ev = DAILY_EVENTS[snap.dailyEvent];
         const qCards = TOWN_QUESTS.map((q) => {
           const done = snap.completedQuests.includes(q.id);
           const carrying = snap.carried.some((c) => c.dishId === q.requiredDish);
@@ -836,19 +866,50 @@ export class GameUI {
             </div>
           `;
         }).join('');
+        const achCards = ACHIEVEMENTS.map((a) => {
+          const claimed = snap.claimedAchievements.includes(a.id);
+          const ready = snap.readyAchievements.includes(a.id);
+          return `
+            <div class="drawer-item" ${ready ? 'style="border-color:rgba(214,173,114,0.65)"' : ''}>
+              <div class="drawer-item-top">
+                <div class="drawer-item-icon">${iconSvg('trophy', 17)}</div>
+                <div style="flex:1">
+                  <div class="drawer-item-name">${a.titleTh}</div>
+                  <div class="drawer-item-desc">${a.descTh}</div>
+                </div>
+              </div>
+              <div class="drawer-item-foot">
+                <span class="hud-label">รางวัล ฿${a.rewardCash}</span>
+                ${
+                  claimed
+                    ? `<span style="color:var(--pandan);font-size:12px;font-weight:600">รับรางวัลแล้ว</span>`
+                    : ready
+                    ? `<button class="btn-success btn-compact" data-action="claim-ach" data-id="${a.id}">รับ ฿${a.rewardCash}</button>`
+                    : `<span class="hud-label">กำลังสะสม</span>`
+                }
+              </div>
+            </div>
+          `;
+        }).join('');
         parts.push(`
           <div class="drawer">
             <div class="sheet-handle mobile-only"></div>
             <div class="drawer-head">
-              <span class="drawer-title">ภารกิจชาวตลาด (${snap.completedQuests.length}/${TOWN_QUESTS.length})</span>
+              <span class="drawer-title">ภารกิจ & ความสำเร็จ</span>
               <button class="btn-secondary btn-icon-sm" data-action="drawer-close">${iconSvg('close', 16)}</button>
+            </div>
+            <div class="drawer-item" style="border-color:rgba(214,173,114,0.48)">
+              <div class="drawer-item-name">เป้าหมายประจำวัน · ${ev.titleTh}</div>
+              <div class="drawer-item-desc">${dc.titleTh} (${dc.progress}/${dc.target}) — โบนัส +฿${dc.rewardCash}</div>
+              <div class="pound-track" style="margin:3px 0"><div class="pound-fill ${dc.completed ? 'done' : ''}" style="width:${dcPct}%"></div></div>
+              <div class="hud-label">${dc.completed ? 'ทำเป้าหมายวันนี้สำเร็จแล้ว!' : ev.descTh}</div>
             </div>
             <div class="drawer-item" style="border-color:rgba(114,153,100,0.45)">
               <div class="drawer-item-top">
                 <div class="drawer-item-icon">${iconSvg('leaf', 18)}</div>
                 <div style="flex:1">
                   <div class="drawer-item-name">สวนครัวข้างร้าน (เก็บฟรีทุกเช้า)</div>
-                  <div class="drawer-item-desc">${snap.gardenReady ? 'พริกสวนและมะนาวสดออกผลพร้อมเก็บแล้ว (+฿45 & +4% คุณภาพ)' : 'เก็บผลผลิตวันนี้แล้ว พรุ่งนี้จะงอกใหม่'}</div>
+                  <div class="drawer-item-desc">${snap.gardenReady ? 'พริกสวนและมะนาวสดออกผลพร้อมเก็บแล้ว' : 'เก็บผลผลิตวันนี้แล้ว พรุ่งนี้จะงอกใหม่'}</div>
                 </div>
               </div>
               ${
@@ -857,12 +918,39 @@ export class GameUI {
                   : ''
               }
             </div>
+            <div class="upgrade-group-label">ภารกิจชาวตลาด (${snap.completedQuests.length}/${TOWN_QUESTS.length})</div>
             ${qCards}
+            <div class="upgrade-group-label">ความสำเร็จร้าน (${snap.claimedAchievements.length}/${ACHIEVEMENTS.length})</div>
+            ${achCards}
           </div>
         `);
       } else if (snap.activeDrawer === 'recipes') {
         const debtPct = Math.round((snap.debtPaid / snap.debtGoal) * 100);
         const expPct = Math.round((snap.expansionPaid / snap.expansionGoal) * 100);
+        const rankInfo = getChefRank(snap.totalServedLifetime);
+        const rankPct = rankInfo.next
+          ? Math.min(
+              100,
+              Math.round(
+                ((snap.totalServedLifetime - rankInfo.current.minServed) /
+                  Math.max(1, rankInfo.next.minServed - rankInfo.current.minServed)) *
+                  100
+              )
+            )
+          : 100;
+        const masteryCards = snap.unlockedDishes
+          .map((dId) => {
+            const cnt = snap.dishMastery[dId] ?? 0;
+            const m = getDishMasteryLevel(cnt);
+            const rec = RECIPES[dId];
+            return `
+              <div class="mastery-chip">
+                <div class="mastery-top">${iconSvg(dId, 13)}<span>${rec.shortTh}</span><span class="mastery-lv">Lv.${m.level}</span></div>
+                <div class="hud-label">${m.priceBonus > 0 ? `+${Math.round(m.priceBonus * 100)}% ราคา` : 'ราคาพื้นฐาน'} · ${cnt}/${m.nextAt}</div>
+              </div>
+            `;
+          })
+          .join('');
         const learnCards = RECIPE_LEARN_BOOK.map((entry) => {
           const learned = snap.unlockedDishes.includes(entry.dishId);
           const rec = RECIPES[entry.dishId];
@@ -892,12 +980,18 @@ export class GameUI {
           <div class="drawer">
             <div class="sheet-handle mobile-only"></div>
             <div class="drawer-head">
-              <span class="drawer-title">สมุดสูตรของพ่อ</span>
+              <span class="drawer-title">สมุดสูตร & ระดับเชฟ</span>
               <button class="btn-secondary btn-icon-sm" data-action="drawer-close">${iconSvg('close', 16)}</button>
+            </div>
+            <div class="drawer-item" style="border-color:rgba(214,173,114,0.45)">
+              <div class="drawer-item-name">เชฟระดับ ${rankInfo.current.level} · ${rankInfo.current.titleTh}</div>
+              <div class="drawer-item-desc">เสิร์ฟสะสมทั้งหมด ${snap.totalServedLifetime} จาน · คอมโบสูงสุด ${snap.bestCombo} จาน${snap.prestigeLevel > 0 ? ` · สาขา Lv.${snap.prestigeLevel}` : ''}</div>
+              <div class="pound-track" style="margin:4px 0"><div class="pound-fill done" style="width:${rankPct}%"></div></div>
+              <div class="hud-label">${rankInfo.next ? `อีก ${rankInfo.next.minServed - snap.totalServedLifetime} จาน เพื่อเป็น "${rankInfo.next.titleTh}"` : 'ถึงระดับสูงสุด ราชันย์ครัวอีสานแล้ว!'}</div>
             </div>
             <div class="drawer-item" style="border-color:rgba(214,173,114,0.38)">
               <div class="drawer-item-name">เป้าหมายปลดหนี้ค่ารักษาพ่อ</div>
-              <div class="drawer-item-desc">ส่งเงินสะสมจากร้านช่วยค่ารักษาและค่าใช้จ่ายที่บ้าน (${snap.debtPaid.toLocaleString()} / ${snap.debtGoal.toLocaleString()} บาท)</div>
+              <div class="drawer-item-desc">ส่งเงินสะสมช่วยค่ารักษา (${snap.debtPaid.toLocaleString()} / ${snap.debtGoal.toLocaleString()} บาท)</div>
               <div class="pound-track" style="margin:4px 0"><div class="pound-fill ${snap.debtCleared ? 'done' : ''}" style="width:${debtPct}%"></div></div>
               <div class="drawer-item-foot">
                 <span class="hud-label">${snap.debtCleared ? 'ชำระครบแล้ว — พ่อกลับมาช่วยหน้าร้าน!' : `คงเหลือ ฿${(snap.debtGoal - snap.debtPaid).toLocaleString()}`}</span>
@@ -911,20 +1005,19 @@ export class GameUI {
             ${
               snap.debtCleared
                 ? `<div class="drawer-item" style="border-color:rgba(214,173,114,0.5)">
-                    <div class="drawer-item-name">องก์ ๒ · ทุนขยายสวนอาหาร & ซุ้มขันโตก</div>
-                    <div class="drawer-item-desc">สะสมทุนขยายร้านสู่ตำนานครัวอีสานประจำอำเภอ (${snap.expansionPaid.toLocaleString()} / ${snap.expansionGoal.toLocaleString()} บาท)</div>
-                    <div class="pound-track" style="margin:4px 0"><div class="pound-fill ${snap.businessAct === 3 ? 'done' : ''}" style="width:${expPct}%"></div></div>
+                    <div class="drawer-item-name">ขยายอาณาจักรครัวอีสาน (ระดับ ${snap.prestigeLevel + 1})</div>
+                    <div class="drawer-item-desc">สะสมทุนขยายสาขา (+15% ราคาอาหารทั้งร้านถาวรต่อระดับ · ${snap.expansionPaid.toLocaleString()} / ${snap.expansionGoal.toLocaleString()} บาท)</div>
+                    <div class="pound-track" style="margin:4px 0"><div class="pound-fill" style="width:${expPct}%"></div></div>
                     <div class="drawer-item-foot">
-                      <span class="hud-label">${snap.businessAct === 3 ? 'สุดยอดสวนอาหารครัวอีสาน!' : `คงเหลือ ฿${(snap.expansionGoal - snap.expansionPaid).toLocaleString()}`}</span>
-                      ${
-                        snap.businessAct === 3
-                          ? `<span style="color:var(--brass);font-size:12.5px;font-weight:700">ตำนานประจำอำเภอ</span>`
-                          : `<button class="btn-primary btn-compact" data-action="pay-expansion">สมทบ ฿500</button>`
-                      }
+                      <span class="hud-label">คงเหลือ ฿${(snap.expansionGoal - snap.expansionPaid).toLocaleString()}</span>
+                      <button class="btn-primary btn-compact" data-action="pay-expansion">สมทบ ฿500</button>
                     </div>
                   </div>`
                 : ''
             }
+            <div class="upgrade-group-label">ความชำนาญเมนู (ทำบ่อยราคาขายพุ่งสูงสุด +50%)</div>
+            <div class="mastery-grid">${masteryCards}</div>
+            <div class="upgrade-group-label">ฝึกสูตรอาหารใหม่จากสมุดพ่อ</div>
             ${learnCards}
           </div>
         `);
@@ -1130,14 +1223,16 @@ export class GameUI {
 
     if (snap.phase === 'day_summary' && snap.daySummary) {
       const ds = snap.daySummary;
+      const rankNow = getChefRank(snap.totalServedLifetime).current;
       parts.push(`
         <div class="summary-backdrop">
           <div class="summary-card">
-            <div class="title-eyebrow" style="margin:0">สรุปยอดขายประจำวัน</div>
+            <div class="title-eyebrow" style="margin:0">สรุปยอดขายประจำวัน · เชฟระดับ ${rankNow.level} ${rankNow.titleTh}</div>
             <div class="summary-title">ปิดร้านวันที่ ${ds.day}</div>
             <div class="summary-grid">
               <span class="muted">เสิร์ฟสำเร็จ</span><span>${ds.servedCount} จาน</span>
               <span class="muted">ลูกค้าเดินออก</span><span>${ds.missedCount} โต๊ะ</span>
+              <span class="muted">เป้าหมายประจำวัน</span><span>${snap.dailyChallenge.completed ? `สำเร็จ (+฿${snap.dailyChallenge.rewardCash})` : `${snap.dailyChallenge.progress}/${snap.dailyChallenge.target}`}</span>
               <span class="muted">รายได้อาหาร</span><span>฿${ds.revenue}</span>
               <span class="muted">ทิปลูกค้า</span><span>฿${ds.tips}</span>
               <span class="muted">ค่าแรงพนักงาน</span><span>-฿${ds.wages}</span>
@@ -1259,6 +1354,9 @@ export class GameUI {
             break;
           case 'deliver-quest':
             this.engine.deliverQuest(id);
+            break;
+          case 'claim-ach':
+            this.engine.claimAchievement(id);
             break;
           case 'close-dialogue':
             this.storyPortrait.stop();

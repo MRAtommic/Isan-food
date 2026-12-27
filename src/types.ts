@@ -79,6 +79,118 @@ export type WeatherMode = 'clear' | 'rain';
 
 export type BusinessAct = 1 | 2 | 3;
 
+export type DailyEventId = 'normal' | 'market_fair' | 'rainy_pot' | 'tourist_wave' | 'bungfai_fest' | 'herb_harvest';
+
+export interface DailyEventDef {
+  id: DailyEventId;
+  titleTh: string;
+  descTh: string;
+  shortTag: string;
+}
+
+export const DAILY_EVENTS: Record<DailyEventId, DailyEventDef> = {
+  normal: {
+    id: 'normal',
+    titleTh: 'วันเปิดร้านอากาศแจ่มใส',
+    descTh: 'บรรยากาศสบายๆ เสิร์ฟลูกค้าเก็บคอมโบและพัฒนาสูตรอาหาร',
+    shortTag: 'วันสบายๆ',
+  },
+  market_fair: {
+    id: 'market_fair',
+    titleTh: 'วันตลาดนัดเย็นประจำซอย',
+    descTh: 'ผู้คนอารมณ์ดีเดินตลาด ทิปลูกค้าพุ่ง +25% และเรตติ้งขึ้นไว',
+    shortTag: 'ตลาดนัด +ทิป 25%',
+  },
+  rainy_pot: {
+    id: 'rainy_pot',
+    titleTh: 'วันฝนพรำอุ่นหม้อดิน',
+    descTh: 'ฝนตกเย็นฉ่ำ ต้มแซ่บและเมนูเตาถ่านราคาพุ่ง +45%',
+    shortTag: 'ฝนตก ต้มแซ่บ/ย่าง +45%',
+  },
+  tourist_wave: {
+    id: 'tourist_wave',
+    titleTh: 'วันนักท่องเที่ยวเยี่ยมทุ่งอีสาน',
+    descTh: 'นักชิม VIP และก๊วนครอบครัวแวะมาบ่อยขึ้น ราคาอาหาร +15%',
+    shortTag: 'นักท่องเที่ยว +15%',
+  },
+  bungfai_fest: {
+    id: 'bungfai_fest',
+    titleTh: 'วันบุญบั้งไฟประจำตำบล',
+    descTh: 'งานบุญคึกคัก คอมโบแรงขึ้น +15% และลูกค้าใจเย็นรอได้นานขึ้น +25%',
+    shortTag: 'บุญบั้งไฟ +คอมโบ',
+  },
+  herb_harvest: {
+    id: 'herb_harvest',
+    titleTh: 'วันเก็บเกี่ยวสวนครัวสด',
+    descTh: 'พริกและมะนาวออกผลดกพิเศษ เก็บสวนครัววันนี้รับ +฿90 & คุณภาพ +8%',
+    shortTag: 'สวนครัวโบนัส x2',
+  },
+};
+
+export interface DailyChallengeState {
+  id: string;
+  kind: 'serve_count' | 'combo_streak' | 'daily_revenue' | 'grill_master';
+  titleTh: string;
+  target: number;
+  progress: number;
+  rewardCash: number;
+  completed: boolean;
+}
+
+export interface ChefRankDef {
+  level: number;
+  titleTh: string;
+  minServed: number;
+}
+
+export const CHEF_RANKS: ChefRankDef[] = [
+  { level: 1, titleTh: 'มือใหม่หน้าครก', minServed: 0 },
+  { level: 2, titleTh: 'เด็กปิ้งไก่ประจำซอย', minServed: 8 },
+  { level: 3, titleTh: 'มือตำสายฟ้า', minServed: 20 },
+  { level: 4, titleTh: 'เชฟอีสานขวัญใจตลาด', minServed: 40 },
+  { level: 5, titleTh: 'เจ้าตำรับเตาถ่าน', minServed: 70 },
+  { level: 6, titleTh: 'ตำนานส้มตำประจำอำเภอ', minServed: 110 },
+  { level: 7, titleTh: 'ราชันย์ครัวอีสาน', minServed: 165 },
+];
+
+export function getDishMasteryLevel(servedCount: number): { level: number; nextAt: number; priceBonus: number } {
+  if (servedCount >= 28) return { level: 5, nextAt: 28, priceBonus: 0.50 };
+  if (servedCount >= 16) return { level: 4, nextAt: 28, priceBonus: 0.35 };
+  if (servedCount >= 8) return { level: 3, nextAt: 16, priceBonus: 0.20 };
+  if (servedCount >= 3) return { level: 2, nextAt: 8, priceBonus: 0.10 };
+  return { level: 1, nextAt: 3, priceBonus: 0.0 };
+}
+
+export function getChefRank(totalServed: number): { current: ChefRankDef; next: ChefRankDef | null } {
+  let current = CHEF_RANKS[0];
+  let next: ChefRankDef | null = CHEF_RANKS[1] ?? null;
+  for (let i = 0; i < CHEF_RANKS.length; i++) {
+    if (totalServed >= CHEF_RANKS[i].minServed) {
+      current = CHEF_RANKS[i];
+      next = CHEF_RANKS[i + 1] ?? null;
+    }
+  }
+  return { current, next };
+}
+
+export interface AchievementDef {
+  id: string;
+  titleTh: string;
+  descTh: string;
+  rewardCash: number;
+}
+
+export const ACHIEVEMENTS: AchievementDef[] = [
+  { id: 'ach_first_10', titleTh: 'เปิดประเดิม 10 จานแรก', descTh: 'เสิร์ฟอาหารสะสมครบ 10 จาน', rewardCash: 150 },
+  { id: 'ach_combo_5', titleTh: 'มือตำไฟลุก (คอมโบ 5)', descTh: 'ทำคอมโบเสิร์ฟต่อเนื่อง 5 จานติดกัน', rewardCash: 180 },
+  { id: 'ach_debt_free', titleTh: 'กตัญญูปลดหนี้ให้พ่อ', descTh: 'ชำระหนี้ค่ารักษา ฿1,500 ครบถ้วน', rewardCash: 300 },
+  { id: 'ach_full_team', titleTh: 'ทีมครัวอีสานครบชุด', descTh: 'จ้างพนักงานช่วยร้านครบทั้ง 3 คน', rewardCash: 250 },
+  { id: 'ach_all_quests', titleTh: 'ขวัญใจชาวตลาดสด', descTh: 'ทำภารกิจชาวตลาดครบทั้ง 3 ร้าน', rewardCash: 320 },
+  { id: 'ach_menu_master', titleTh: 'เจ้าแห่งตำรับอีสาน', descTh: 'ปลดล็อกเมนูอาหารครบทั้ง 11 เมนู', rewardCash: 400 },
+  { id: 'ach_serve_50', titleTh: 'ยอดฝีมือ 50 จาน', descTh: 'เสิร์ฟอาหารสะสมครบ 50 จาน', rewardCash: 350 },
+  { id: 'ach_star_5', titleTh: 'ร้านดังระดับ 5 ดาว', descTh: 'ทำคะแนนเรตติ้งร้านแตะ 5.0 ดาวเต็ม', rewardCash: 450 },
+];
+
 export interface RadioStationDef {
   id: number;
   freq: string;
@@ -333,6 +445,14 @@ export interface GameSnapshot {
   activeObjective: ActiveObjective;
   completedQuests: string[];
   activeDialogue: ActiveDialogue | null;
+  dailyEvent: DailyEventId;
+  dailyChallenge: DailyChallengeState;
+  totalServedLifetime: number;
+  bestCombo: number;
+  dishMastery: Partial<Record<DishId, number>>;
+  prestigeLevel: number;
+  claimedAchievements: string[];
+  readyAchievements: string[];
   nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'garden' | 'hold' | 'trash';
   nearTableIndex: number;
   daySummary: DaySummary | null;

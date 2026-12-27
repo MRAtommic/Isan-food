@@ -2355,9 +2355,10 @@ export class IsanWorld {
     this.activeCameraMode = mode;
     this.activePerspective = perspective;
     this.isTitleActive = isTitle;
-    // Keep chef hidden only in 1st-person so camera never clips inside face mesh
+    // Keep chef hidden in 1st-person AND during station close-ups (mortar/grill/steamer) so chef's back never blocks the view!
     const isFp = mode === 'overview' && !isTitle && perspective === 'fp';
-    this.chef.root.visible = !isFp;
+    const isStationClose = !isTitle && (mode === 'mortar' || mode === 'grill' || mode === 'steamer');
+    this.chef.root.visible = !isFp && !isStationClose;
     this.town.updateInteriorCutaway(this.chef.pos, isFp);
 
     if (isTitle) {

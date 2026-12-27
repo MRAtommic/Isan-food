@@ -379,27 +379,80 @@ body {
 
 .menu-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
 }
 
 .menu-tile {
   appearance: none;
   border: 1px solid rgba(214, 173, 114, 0.24);
   background: rgba(255, 248, 236, 0.05);
-  border-radius: 12px;
+  border-radius: 11px;
   color: var(--cream);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 11.5px;
   font-weight: 500;
-  padding: 14px 10px;
-  min-height: 68px;
+  padding: 10px 6px;
+  min-height: 58px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  text-align: center;
+  line-height: 1.25;
+  gap: 5px;
   cursor: pointer;
+}
+
+.notif-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e8523f;
+  box-shadow: 0 0 6px rgba(232, 82, 63, 0.9);
+}
+
+.mastery-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+
+.mastery-chip {
+  border: 1px solid rgba(214, 173, 114, 0.22);
+  background: rgba(255, 248, 236, 0.04);
+  border-radius: 9px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mastery-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cream);
+}
+
+.mastery-top svg {
+  color: var(--brass);
+  flex-shrink: 0;
+}
+
+.mastery-lv {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--brass);
+  background: rgba(214, 173, 114, 0.14);
+  padding: 1px 6px;
+  border-radius: 999px;
 }
 
 .menu-tile svg {
@@ -577,10 +630,12 @@ body {
   }
 
   .toast {
-    top: calc(164px + env(safe-area-inset-top)) !important;
-    font-size: 12px;
-    padding: 6px 14px;
-    max-width: calc(100vw - 28px);
+    top: calc(56px + env(safe-area-inset-top)) !important;
+    border-radius: 12px !important;
+    font-size: 11.5px;
+    line-height: 1.35;
+    padding: 6px 12px;
+    max-width: min(330px, calc(100vw - 24px));
     text-align: center;
   }
 }
@@ -1255,24 +1310,65 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
+}
+
+.mortar-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.mortar-micro-hint {
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.grill-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
 }
 
 .recipe-tabs {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+.swipe-strip {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+
+.swipe-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .recipe-pill {
   border: 1px solid var(--border-brass);
   border-radius: 999px;
-  padding: 4px 12px;
+  padding: 5px 11px;
   font-size: 12px;
   color: var(--cream-muted);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: rgba(255, 248, 236, 0.05);
+  font-family: inherit;
+  cursor: pointer;
 }
 
 .recipe-pill.matched {
@@ -1675,19 +1771,22 @@ body {
 /* Toast notification */
 .toast {
   position: fixed;
-  top: 84px;
+  top: 76px;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(24, 18, 13, 0.92);
   border: 1px solid var(--border-brass-strong);
-  border-radius: 999px;
-  padding: 8px 18px;
-  font-size: 13px;
+  border-radius: 12px;
+  padding: 7px 16px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--cream);
   box-shadow: var(--shadow-md);
   z-index: 70;
   pointer-events: none;
+  max-width: min(460px, calc(100vw - 28px));
+  line-height: 1.38;
+  text-align: center;
 }
 
 .toast.green {
@@ -2064,8 +2163,8 @@ body {
   color: var(--brass);
 }
 
-/* Guided Objective Bar, Live Event Chips, Radio Live Glow & Mortar Rhythm Sweet-Spot */
-.objective-bar {
+/* Unified non-overlapping top-left stack (Desktop: keeps objective bar cleanly under top HUD; Mobile: stacks mobile-orders ABOVE objective bar cleanly!) */
+.top-meta-stack {
   position: fixed;
   top: 68px;
   left: 20px;
@@ -2076,6 +2175,20 @@ body {
   gap: 6px;
   pointer-events: none;
   max-width: min(360px, calc(100vw - 24px));
+}
+
+.objective-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  pointer-events: none;
+  max-width: 100%;
+}
+
+.status-chip.event {
+  border-color: rgba(214, 173, 114, 0.55);
+  color: #ffe8bd;
 }
 
 .objective-pill {
@@ -2229,16 +2342,36 @@ body {
     padding: 6px 9px !important;
     gap: 5px !important;
   }
-  .objective-bar {
-    top: calc(114px + env(safe-area-inset-top));
-    left: max(12px, env(safe-area-inset-left));
-    max-width: calc(100vw - 24px);
+  .top-meta-stack {
+    top: calc(54px + env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    max-width: none;
+    gap: 5px;
+  }
+  .mobile-orders {
+    position: static !important;
+    width: 100%;
+    padding: 0;
+    gap: 6px;
+  }
+  .order-slip {
+    min-width: 88px;
+    padding: 4px 7px 5px;
+  }
+  .order-slip-dish {
+    font-size: 11.5px;
   }
   .objective-pill {
-    padding: 6px 10px;
+    padding: 5px 9px;
+    border-radius: 9px;
   }
   .obj-title {
-    font-size: 11.5px;
+    font-size: 11px;
+  }
+  .world-tag {
+    font-size: 10px;
+    padding: 2px 7px;
   }
   .title-screen {
     padding: max(16px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
@@ -2272,5 +2405,44 @@ body {
     padding: 0 16px;
     white-space: nowrap;
     flex-shrink: 0;
+  }
+}
+
+/* Compact Landscape Mobile (e.g. 740x360) so controls stay sleek and NEVER crowd the 3D restaurant! */
+@media (max-height: 460px) and (max-width: 960px) {
+  .hud-top {
+    top: 6px !important;
+  }
+  .top-meta-stack {
+    top: 46px !important;
+    gap: 3px;
+  }
+  .order-slip {
+    min-width: 82px;
+    padding: 3px 6px 4px;
+  }
+  .joy-zone {
+    width: 82px;
+    height: 82px;
+    left: max(12px, env(safe-area-inset-left));
+    bottom: 12px;
+  }
+  .mobile-actions {
+    bottom: 12px;
+    gap: 6px;
+  }
+  .fab-primary {
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 12px;
+  }
+  .mortar-dock,
+  .grill-dock {
+    padding: 7px 10px;
+    gap: 6px;
+  }
+  .ing-btn {
+    flex: 0 0 56px;
+    padding: 5px 3px;
   }
 }
