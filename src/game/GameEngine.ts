@@ -109,7 +109,7 @@ export class GameEngine {
 
   private cash = 180;
   private day = 1;
-  private dayDuration = 115; // seconds per service day
+  private dayDuration = 145; // unhurried service day with natural waves & breathing room
   private dayTimer = 0;
   private moodOverride: number | null = null; // null = natural day-to-night cycle
   private rating = 4.6;
@@ -118,7 +118,7 @@ export class GameEngine {
   private missedToday = 0;
   private revenueToday = 0;
   private tipsToday = 0;
-  private spawnTimer = 2.0;
+  private spawnTimer = 3.2;
 
   private carried: CarriedDish[] = [];
   private heldDishes: CarriedDish[] = [];
@@ -921,8 +921,8 @@ export class GameEngine {
   addIngredient(id: IngredientId): void {
     this.sound.unlock();
     if (this.phase !== 'playing') return;
-    if (this.mortar.readyToPlate) {
-      this.showToast('ส้มตำพร้อมเสิร์ฟแล้ว กดจัดจานก่อนเริ่มครกใหม่', 'gold');
+    if (this.mortar.readyToPlate && this.mortar.matchedRecipe) {
+      this.showToast('ส้มตำพร้อมเสิร์ฟแล้ว กด "จัดจาน" ก่อนเริ่มครกใหม่', 'gold');
       return;
     }
     if (!this.mortar.ingredientsAdded.includes(id)) {
@@ -931,6 +931,9 @@ export class GameEngine {
     this.sound.playIngredientDrop();
     this.world.spawnIngredientIntoMortar(id);
     this.evaluateMortarRecipe();
+    if (this.mortar.readyToPlate && this.mortar.matchedRecipe) {
+      this.showToast(`ครบสูตร "${RECIPES[this.mortar.matchedRecipe].nameTh}" แล้ว! กด "จัดจาน" ได้เลย`, 'green');
+    }
     this.emit();
   }
 
@@ -954,18 +957,26 @@ export class GameEngine {
 
   autoFillRecipe(dishId: DishId): void {
     this.sound.unlock();
-    if (this.mortar.readyToPlate) return;
+    if (this.mortar.readyToPlate && this.mortar.matchedRecipe) {
+      this.showToast('ครกนี้พร้อมจัดจานแล้ว กด "จัดจาน" ก่อนเริ่มจานใหม่', 'gold');
+      return;
+    }
     const req = RECIPES[dishId]?.ingredients;
     if (!req) return;
     const missing = req.filter((id) => !this.mortar.ingredientsAdded.includes(id));
     if (missing.length === 0) {
-      this.showToast('ใส่วัตถุดิบครบแล้ว กดตำได้เลย', 'green');
+      this.evaluateMortarRecipe();
+      this.showToast(
+        this.mortar.readyToPlate ? 'ส่วนผสมครบแล้ว กด "จัดจาน" ได้เลย' : 'ใส่วัตถุดิบครบแล้ว กดตำได้เลย',
+        'green'
+      );
+      this.emit();
       return;
     }
     missing.forEach((id, idx) => {
       setTimeout(() => {
         this.addIngredient(id);
-      }, idx * 80);
+      }, idx * 75);
     });
   }
 
@@ -997,9 +1008,9 @@ export class GameEngine {
       this.mortar.readyToPlate = true;
       this.showToast(
         this.mortar.matchedRecipe
-          ? `${RECIPES[this.mortar.matchedRecipe].nameTh} ตำเสร็จแล้ว จัดจานได้เลย`
-          : 'ตำเสร็จแล้ว แต่ส่วนผสมยังไม่ตรงสูตร',
-        this.mortar.matchedRecipe ? 'green' : 'terracotta'
+          ? `${RECIPES[this.mortar.matchedRecipe].nameTh} ตำเสร็จแล้ว กด "จัดจาน" ได้เลย`
+          : 'ตำละเอียดแล้วแต่ส่วนผสมยังไม่ครบ — กดปุ่มชื่อเมนูด้านบนเพื่อเติมส่วนผสมที่ขาดฟรีทันที!',
+        this.mortar.matchedRecipe ? 'green' : 'gold'
       );
     }
     this.emit();
@@ -1024,7 +1035,7 @@ export class GameEngine {
     if (!this.mortar.readyToPlate) return;
     if (!this.mortar.matchedRecipe) {
       this.sound.playError();
-      this.showToast('ส่วนผสมยังไม่ครบตามสูตร ลองเติมให้ครบหรือล้างครก', 'terracotta');
+      this.showToast('ส่วนผสมยังไม่ครบตามสูตร — กดชื่อเมนู (เช่น ตำไทย / ปูปลาร้า) ด้านบนเพื่อเติมส่วนผสมที่ขาดฟรีได้เลย!', 'gold');
       return;
     }
     if (this.carried.length >= 3) {
@@ -1482,8 +1493,8 @@ export class GameEngine {
       extraDishId = others.length > 0 ? others[Math.floor(Math.random() * others.length)] : 'khao_niao';
     }
 
-    const patienceBonus = this.getUpgradeLevel('lanterns') * 8 + this.getUpgradeLevel('water_cooler') * 7;
-    const basePatience = archetype === 'worker' ? 35 : archetype === 'family' ? 56 : 46;
+    const patienceBonus = this.getUpgradeLevel('lanterns') * 10 + this.getUpgradeLevel('water_cooler') * 9;
+    const basePatience = archetype === 'worker' ? 50 : archetype === 'family' ? 78 : 65;
     const maxPatience = basePatience + patienceBonus;
 
     const id = `ord_${this.nextId++}`;
@@ -1604,7 +1615,7 @@ export class GameEngine {
   };
 
   private handlePointerDown = (e: PointerEvent): void => {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' || this.activeDrawer === 'settings') return;
     this.sound.unlock();
 
     // In 1st/3rd person, either right-drag OR left-drag (>6px) smoothly orbits the view!
@@ -2292,11 +2303,15 @@ export class GameEngine {
       }
     }
 
-    for (let i = this.floatingPops.length - 1; i >= 0; i--) {
-      const fp = this.floatingPops[i];
-      fp.life += dt;
-      fp.worldPos.y += dt * 0.42;
-      if (fp.life >= fp.maxLife) this.floatingPops.splice(i, 1);
+    const isPaused = this.phase === 'playing' && this.activeDrawer === 'settings';
+
+    if (!isPaused) {
+      for (let i = this.floatingPops.length - 1; i >= 0; i--) {
+        const fp = this.floatingPops[i];
+        fp.life += dt;
+        fp.worldPos.y += dt * 0.42;
+        if (fp.life >= fp.maxLife) this.floatingPops.splice(i, 1);
+      }
     }
 
     if (this.phase === 'title') {
@@ -2306,7 +2321,7 @@ export class GameEngine {
       return;
     }
 
-    if (this.phase === 'playing') {
+    if (this.phase === 'playing' && !isPaused) {
       this.dayTimer += dt;
       const tod = this.moodOverride ?? THREE.MathUtils.clamp(this.dayTimer / this.dayDuration, 0, 1);
       this.world.updateAtmosphere(tod);
@@ -2400,28 +2415,42 @@ export class GameEngine {
       // Spatial distance attenuation for the 3D Counter Radio!
       this.sound.setRadioDistance(this.world.chef.pos.distanceTo(RADIO_POS));
 
-      // Mid-day Rush Hour Wave (50%..78% of day shift)
+      // Mid-day Rush Hour Wave (52%..72% of day shift — exciting peak with calm morning & evening wind-down!)
       const dayFrac = this.dayTimer / this.dayDuration;
-      const rushNow = dayFrac >= 0.48 && dayFrac <= 0.78 && this.shopOpen;
+      const rushNow = dayFrac >= 0.52 && dayFrac <= 0.72 && this.shopOpen;
       if (rushNow && !this.isRushHour) {
         this.isRushHour = true;
-        this.showToast('ช่วงพีคคนแน่นร้าน (Rush Hour)! เสิร์ฟรัวๆ เก็บคอมโบได้เลย!', 'terracotta');
+        this.showToast('ช่วงพีคคนคึกคัก! เสิร์ฟต่อเนื่องเก็บคอมโบได้เลย', 'terracotta');
       } else if (!rushNow && this.isRushHour) {
         this.isRushHour = false;
+        this.showToast('ช่วงเย็นบรรยากาศผ่อนคลาย — พักหายใจ เก็บโต๊ะ หรืออัพเกรดร้านได้เลย', 'gold');
       }
 
-      // Customer spawner (pauses cleanly when player closes shop to go shopping!)
+      // Natural Customer Spawner with breathing room (never floods nonstop!)
       if (this.shopOpen) {
-        const rushBonus = this.isRushHour ? 2.2 : 0;
-        const viralFast = this.viralBoost ? 1.3 : 0;
-        const spawnInterval = Math.max(
-          3.4,
-          10.5 - this.getUpgradeLevel('signage') * 1.4 - this.getUpgradeLevel('fan_breeze') * 0.6 - this.day * 0.45 - rushBonus - viralFast
-        );
-        this.spawnTimer -= dt;
-        if (this.spawnTimer <= 0) {
-          this.spawnTimer = spawnInterval;
-          this.spawnCustomer();
+        const activeWaiting = this.tables.filter((t) => t.status === 'waiting').length;
+        const maxWaitingCap = this.isRushHour
+          ? Math.min(this.unlockedTableCount(), 2 + Math.floor(this.day / 2) + 1)
+          : Math.min(this.unlockedTableCount(), Math.max(2, 1 + Math.floor(this.unlockedTableCount() / 2)));
+
+        // Calm wind-down during the final 14% of the day so player can finish remaining orders peacefully
+        const isWindDown = dayFrac >= 0.86;
+        if (!isWindDown && activeWaiting < maxWaitingCap) {
+          const rushBonus = this.isRushHour ? 3.5 : 0;
+          const viralFast = this.viralBoost ? 1.5 : 0;
+          const baseGap = Math.max(
+            this.isRushHour ? 7.2 : 10.5,
+            16.5 - this.getUpgradeLevel('signage') * 1.1 - this.getUpgradeLevel('fan_breeze') * 0.45 - this.day * 0.35 - rushBonus - viralFast
+          );
+          this.spawnTimer -= dt;
+          if (this.spawnTimer <= 0) {
+            // Add slight natural variation (+0..3.5s) so arrivals feel organic like real guests!
+            this.spawnTimer = baseGap + Math.random() * 3.5;
+            this.spawnCustomer();
+          }
+        } else if (activeWaiting >= maxWaitingCap) {
+          // Keep at least a 5.5s breather once a table frees up so a new guest doesn't appear the exact millisecond you finish!
+          this.spawnTimer = Math.max(this.spawnTimer, this.isRushHour ? 3.8 : 5.8);
         }
       }
 
@@ -2495,7 +2524,7 @@ export class GameEngine {
     }
 
     this.world.setCameraMode(this.cameraMode, false, this.viewPerspective, this.viewYaw, this.orbitPitch);
-    this.world.update(dt);
+    this.world.update(isPaused ? 0 : dt);
 
     // Throttle DOM world-label projection to ~20 Hz so main thread never stutters during camera rotation!
     this.labelTimer += dt;

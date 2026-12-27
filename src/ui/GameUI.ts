@@ -553,19 +553,34 @@ export class GameUI {
           snap.unlockedDishes.includes(d)
         );
         const mortarTabs = mortarMenu
-          .map(
-            (d) => `
-              <button class="recipe-pill ${snap.mortar.matchedRecipe === d ? 'matched' : ''}" data-action="autofill-dish" data-id="${d}">
-                ${iconSvg(d, 14)}<span>${RECIPES[d].shortTh}</span>
+          .map((d) => {
+            const req = RECIPES[d].ingredients ?? [];
+            const missingCount = req.filter((ingId) => !added.has(ingId)).length;
+            const badge =
+              snap.mortar.matchedRecipe === d
+                ? 'ครบ'
+                : snap.mortar.ingredientsAdded.length > 0 && missingCount > 0 && missingCount < req.length
+                ? `ขาด ${missingCount}`
+                : '';
+            return `
+              <button class="recipe-pill ${snap.mortar.matchedRecipe === d ? 'matched' : ''}" data-action="autofill-dish" data-id="${d}" title="กดเพื่อเติมส่วนผสมของ ${RECIPES[d].nameTh} ให้ครบอัตโนมัติ (ฟรี)">
+                ${iconSvg(d, 14)}<span>${RECIPES[d].shortTh}${badge ? ` (${badge})` : ''}</span>
               </button>
-            `
-          )
+            `;
+          })
           .join('');
+
+        // Suggest best matching recipe to auto-fill if pounded to 100% with incomplete ingredients
+        const fallbackDish =
+          mortarMenu.find((d) => snap.orders.some((o) => o.dishId === d || o.extraDishId === d)) ?? mortarMenu[0] ?? 'somtam_thai';
 
         parts.push(`
           <div class="mortar-dock">
             <div class="mortar-head">
-              <div class="recipe-tabs" style="flex-wrap:wrap">${mortarTabs}</div>
+              <div style="display:flex;flex-direction:column;gap:4px">
+                <span class="hud-label">แตะชื่อเมนูเพื่อใส่ส่วนผสมครบสูตรอัตโนมัติ (ฟรี) หรือเลือกหยิบทีละถ้วย:</span>
+                <div class="recipe-tabs" style="flex-wrap:wrap">${mortarTabs}</div>
+              </div>
               <button class="btn-secondary btn-icon-sm" data-action="cam-overview" aria-label="กลับ">${iconSvg('arrow-left', 15)}<span class="hide-sm">กลับ</span></button>
             </div>
             <div class="ingredient-grid">${ingBtns}</div>
@@ -580,13 +595,15 @@ export class GameUI {
             <div class="mortar-actions">
               <div class="pound-meter">
                 <span class="hud-label pound-pct">${pct}%</span>
-                <div class="pound-track"><div class="pound-fill ${snap.mortar.readyToPlate ? 'done' : ''}" style="width:${pct}%"></div></div>
+                <div class="pound-track"><div class="pound-fill ${snap.mortar.readyToPlate && snap.mortar.matchedRecipe ? 'done' : ''}" style="width:${pct}%"></div></div>
               </div>
               <button class="btn-secondary btn-compact" data-action="reset-mortar">ล้าง</button>
               <button class="btn-primary btn-compact" data-action="pound">${iconSvg('mortar', 16)}<span>ตำครก</span></button>
               ${
-                snap.mortar.readyToPlate
+                snap.mortar.readyToPlate && snap.mortar.matchedRecipe
                   ? `<button class="btn-success btn-compact" data-action="plate">${iconSvg('check', 16)}<span>จัดจาน</span></button>`
+                  : snap.mortar.readyToPlate && !snap.mortar.matchedRecipe
+                  ? `<button class="btn-primary btn-compact" data-action="autofill-dish" data-id="${fallbackDish}"><span>เติมครบสูตร (${RECIPES[fallbackDish].shortTh})</span></button>`
                   : ''
               }
             </div>
@@ -1056,13 +1073,25 @@ export class GameUI {
         { id: 'medium', title: 'สมดุล (ค่ากลาง)', desc: 'ความละเอียดคมชัดพร้อมแสงเงาสวยงาม ใช้งานลื่นไหลบนมือถือรุ่นใหม่' },
         { id: 'high', title: 'คมชัดสูงสุด (แนะนำคอม)', desc: 'เงา 2048px เต็มรูปแบบ แสงไฟราว Bloom และความละเอียดสูง' },
       ];
+      const isPlayingPaused = snap.phase === 'playing';
+      if (isPlayingPaused) {
+        parts.push(`<div class="pause-backdrop" data-action="drawer-close" aria-label="ปิดตั้งค่าและเล่นต่อ"></div>`);
+      }
       parts.push(`
         <div class="drawer drawer-settings">
           <div class="sheet-handle mobile-only"></div>
           <div class="drawer-head">
-            <span class="drawer-title">ตั้งค่าเกม</span>
+            <div style="display:flex;align-items:center;gap:8px">
+              <span class="drawer-title">ตั้งค่าเกม</span>
+              ${isPlayingPaused ? `<span class="pause-pill">หยุดชั่วคราว</span>` : ''}
+            </div>
             <button class="btn-secondary btn-icon-sm" data-action="drawer-close">${iconSvg('close', 16)}</button>
           </div>
+          ${
+            isPlayingPaused
+              ? `<button class="btn-primary" style="justify-content:center;width:100%" data-action="drawer-close">กลับไปเล่นต่อ</button>`
+              : ''
+          }
           <div class="drawer-item">
             <div class="drawer-item-name">ระบบเสียงและเสียงพากย์</div>
             <div class="drawer-item-desc">เปิดหรือปิดเสียงเอฟเฟกต์ทำอาหาร เสียงตลาด และเสียงพากย์ตัวละคร</div>

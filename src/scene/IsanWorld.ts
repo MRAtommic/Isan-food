@@ -2205,8 +2205,9 @@ export class IsanWorld {
       this.coolerUpgradeGroup.remove(this.coolerUpgradeGroup.children[0]);
     }
     if (coolerLevel > 0) {
-      const cx = 3.55;
-      const cz = 0.25;
+      // Placed cleanly along the right-side veranda rail between Table 2 (z=0.85) & Table 4 (z=2.95) — zero overlap!
+      const cx = 4.42;
+      const cz = 1.88;
       const standMat = new THREE.MeshStandardMaterial({ color: '#5c3d24', roughness: 0.72 });
       const bodyColor = coolerLevel >= 3 ? '#1e5b82' : coolerLevel === 2 ? '#c44b2b' : '#2f7299';
       const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.36 });
@@ -2248,8 +2249,9 @@ export class IsanWorld {
     this.fanHeadGroup = null;
     this.fanBladesObj = null;
     if (fanLevel > 0) {
-      const fx = 3.85;
-      const fz = 1.95;
+      // Placed symmetrically along the left-side veranda rail between Table 1 & Table 3 — zero overlap!
+      const fx = -4.42;
+      const fz = 1.88;
       const poleMat = new THREE.MeshStandardMaterial({ color: '#d8d2c5', roughness: 0.4, metalness: 0.2 });
       const cageMat = new THREE.MeshStandardMaterial({ color: '#bfc5ca', roughness: 0.35, metalness: 0.65, wireframe: true });
       const bladeMat = new THREE.MeshStandardMaterial({ color: fanLevel >= 2 ? '#4d8a7a' : '#85a6ba', roughness: 0.3 });
@@ -2266,7 +2268,7 @@ export class IsanWorld {
 
       const head = new THREE.Group();
       head.position.set(fx, DECK_Y + 1.18, fz);
-      head.rotation.y = -Math.PI * 0.72;
+      head.rotation.y = Math.PI * 0.5;
       const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.075, 0.16, 14), poleMat);
       motor.rotation.x = Math.PI / 2;
       head.add(motor);

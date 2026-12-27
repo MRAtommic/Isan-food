@@ -92,14 +92,14 @@ export const RADIO_STATIONS: RadioStationDef[] = [
     id: 0,
     freq: 'เพลง 1/6',
     nameTh: 'ส้มตำซิ่งครัวอีสาน',
-    vibeTh: 'หมอลำซิ่งสนุกๆ พร้อมเสียงร้องและพิณซิ่ง',
+    vibeTh: 'หมอลำซิ่งพิณเดี่ยว แคน และกลองยาวสนุกๆ',
     url: './audio/radio/track_1_somtam_zing.mp3',
   },
   {
     id: 1,
     freq: 'เพลง 2/6',
     nameTh: 'ไก่ย่างเตาถ่านลำเพลิน',
-    vibeTh: 'ลำเพลินรำวง โปงลางและกลองยาว',
+    vibeTh: 'ลำเพลินรำวง โปงลาง พิณ และกลองยาว',
     url: './audio/radio/track_2_kaiyang_rumwong.mp3',
   },
   {
@@ -113,14 +113,14 @@ export const RADIO_STATIONS: RadioStationDef[] = [
     id: 3,
     freq: 'เพลง 4/6',
     nameTh: 'พิณแคนยามแลงทุ่งนา',
-    vibeTh: 'ลูกทุ่งอะคูสติกอบอุ่นริมทุ่งนา',
+    vibeTh: 'ลูกทุ่งอะคูสติกอบอุ่น พิณ แคน และโหวด',
     url: './audio/radio/track_4_pin_khaen_dusk.mp3',
   },
   {
     id: 4,
     freq: 'เพลง 5/6',
     nameTh: 'เซิ้งบั้งไฟม่วนคัก',
-    vibeTh: 'เซิ้งอีสานงานวัด จังหวะกลองยาวเร้าใจ',
+    vibeTh: 'เซิ้งอีสานงานวัด โปงลางและกลองยาวเร้าใจ',
     url: './audio/radio/track_5_bongfai_festival.mp3',
   },
   {
