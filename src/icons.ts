@@ -82,6 +82,12 @@ export function iconSvg(name: string, size = 18): string {
       return `<svg ${attrs}><path d="M5 19c2-7 7-12 14-14-1 7-6 12-14 14Z"/><path d="M5 19 13 11"/></svg>`;
     case 'trophy':
       return `<svg ${attrs}><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/><path d="M12 14v5M8.5 19h7"/></svg>`;
+    case 'fullscreen':
+      return `<svg ${attrs}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>`;
+    case 'exit-fullscreen':
+      return `<svg ${attrs}><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>`;
+    case 'install':
+      return `<svg ${attrs}><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>`;
     default:
       return `<svg ${attrs}><circle cx="12" cy="12" r="6"/></svg>`;
   }

@@ -1,0 +1,25 @@
+{
+  "name": "ครัวอีสาน 3D — ร้านส้มตำเตาถ่าน",
+  "short_name": "ครัวอีสาน",
+  "description": "เกมบริหารร้านอาหารอีสาน 3 มิติ ทำส้มตำ ปิ้งไก่ ฟังวิทยุอีสาน และเดินเที่ยวตลาดสด",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#140f0c",
+  "theme_color": "#1e1610",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

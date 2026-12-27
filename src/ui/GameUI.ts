@@ -14,6 +14,14 @@ export class GameUI {
   private readonly joystickZone: HTMLElement;
   private readonly joystickKnob: HTMLElement;
   private lastRenderKey = '';
+  private prevDrawerName = 'none';
+  private lastSnap: GameSnapshot | null = null;
+  private isFullscreen = false;
+  private deferredInstallPrompt: { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } | null = null;
+  private isStandalone =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)').matches ||
+      Boolean((navigator as unknown as { standalone?: boolean }).standalone));
   private storyPortrait = new StoryPortrait3D();
 
   private joyPointerId: number | null = null;
@@ -39,8 +47,10 @@ export class GameUI {
         <div class="title-actions">
           <button class="btn-primary" data-action="start">${iconSvg('mortar', 18)}<span>เปิดร้าน</span></button>
           <button class="btn-secondary hidden" data-action="reset-save" data-role="reset-save">เริ่มร้านใหม่</button>
+          <button class="btn-secondary" data-action="toggle-fullscreen" data-role="title-fullscreen">${iconSvg('fullscreen', 16)}<span>เต็มจอ</span></button>
+          <button class="btn-secondary" data-action="install-app" data-role="title-install">${iconSvg('install', 16)}<span>ติดตั้งแอป</span></button>
           <button class="btn-secondary" data-action="drawer-settings" data-role="title-settings">${iconSvg('settings', 16)}<span>ตั้งค่า</span></button>
-          <span class="title-controls-note">มือถือใช้จอยซ้ายมือ · คอมใช้ WASD · กด V เปลี่ยนมุมมอง</span>
+          <span class="title-controls-note">มือถือใช้จอยซ้ายมือ · กดปุ่มมุมมองด้านบนสลับ 1st/3rd · คอมใช้ WASD</span>
         </div>
       </div>
       <div data-role="hud"></div>
@@ -82,7 +92,111 @@ export class GameUI {
       };
     }
 
+    const titleFsBtn = this.titleEl.querySelector<HTMLElement>('[data-role="title-fullscreen"]');
+    if (titleFsBtn) {
+      titleFsBtn.onpointerdown = (e) => e.stopPropagation();
+      titleFsBtn.onclick = (e) => {
+        e.stopPropagation();
+        this.toggleFullscreen();
+      };
+    }
+
+    const titleInstallBtn = this.titleEl.querySelector<HTMLElement>('[data-role="title-install"]');
+    if (titleInstallBtn) {
+      if (this.isStandalone) titleInstallBtn.classList.add('hidden');
+      titleInstallBtn.onpointerdown = (e) => e.stopPropagation();
+      titleInstallBtn.onclick = (e) => {
+        e.stopPropagation();
+        void this.promptInstallApp();
+      };
+    }
+
     this.bindJoystick();
+    this.bindPwaAndFullscreen();
+  }
+
+  private bindPwaAndFullscreen(): void {
+    const syncFs = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element };
+      this.isFullscreen = Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
+      if (this.lastSnap) {
+        this.lastRenderKey = '';
+        this.render(this.lastSnap);
+      }
+    };
+    document.addEventListener('fullscreenchange', syncFs);
+    document.addEventListener('webkitfullscreenchange', syncFs);
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this.deferredInstallPrompt = e as unknown as {
+        prompt: () => Promise<void>;
+        userChoice: Promise<{ outcome: string }>;
+      };
+      if (this.lastSnap) {
+        this.lastRenderKey = '';
+        this.render(this.lastSnap);
+      }
+    });
+
+    window.addEventListener('appinstalled', () => {
+      this.isStandalone = true;
+      this.deferredInstallPrompt = null;
+      const titleInstallBtn = this.titleEl.querySelector<HTMLElement>('[data-role="title-install"]');
+      if (titleInstallBtn) titleInstallBtn.classList.add('hidden');
+      this.engine.notify('ติดตั้งแอป "ครัวอีสาน" ลงหน้าจอมือถือเรียบร้อยแล้ว!', 'green');
+    });
+  }
+
+  private toggleFullscreen(): void {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const rootEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    const active = Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
+    if (active) {
+      const exitFn = document.exitFullscreen?.bind(document) || doc.webkitExitFullscreen?.bind(doc);
+      if (exitFn) {
+        Promise.resolve(exitFn()).catch(() => {});
+      }
+      return;
+    }
+    const reqFn = rootEl.requestFullscreen?.bind(rootEl) || rootEl.webkitRequestFullscreen?.bind(rootEl);
+    if (reqFn) {
+      Promise.resolve(reqFn()).catch(() => {
+        this.engine.notify('เบราว์เซอร์นี้ไม่รองรับโหมดเต็มจออัตโนมัติ — แตะปุ่มแชร์แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" เพื่อเล่นเต็มจอได้ครับ', 'gold');
+      });
+    } else {
+      this.engine.notify('บน iPhone/Safari แตะปุ่มแชร์ด้านล่าง แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" เพื่อเล่นเต็มจอแบบแอปได้เลยครับ', 'gold');
+    }
+  }
+
+  private async promptInstallApp(): Promise<void> {
+    if (this.isStandalone) {
+      this.engine.notify('กำลังเปิดเล่นในโหมดแอปอยู่แล้วครับ', 'green');
+      return;
+    }
+    if (this.deferredInstallPrompt) {
+      try {
+        await this.deferredInstallPrompt.prompt();
+        const choice = await this.deferredInstallPrompt.userChoice;
+        if (choice?.outcome === 'accepted') {
+          this.deferredInstallPrompt = null;
+        }
+        return;
+      } catch {
+        // Fallback to friendly instructions below
+      }
+    }
+    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (isIOS) {
+      this.engine.notify('วิธีติดตั้งบน iPhone: แตะปุ่ม "แชร์" ด้านล่าง -> เลือก "เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen)', 'gold');
+    } else {
+      this.engine.notify('วิธีติดตั้งบนมือถือ Android: แตะจุดสามจุด (มุมขวาบน Chrome) -> เลือก "ติดตั้งแอป" หรือ "เพิ่มลงหน้าจอหลัก"', 'gold');
+    }
   }
 
   private bindJoystick(): void {
@@ -163,6 +277,7 @@ export class GameUI {
   }
 
   render(snap: GameSnapshot): void {
+    this.lastSnap = snap;
     this.loadingFillEl.style.width = `${Math.round(snap.loadProgress * 100)}%`;
     this.loadingEl.classList.toggle('hidden', snap.ready);
     this.titleEl.classList.toggle('hidden', !(snap.phase === 'title' && snap.ready));
@@ -181,6 +296,8 @@ export class GameUI {
       }
     }
 
+    // While any drawer is open, ignore background order/grill progress ticks so touch scrolling NEVER resets to top!
+    const drawerOpen = snap.activeDrawer !== 'none';
     const key = JSON.stringify([
       snap.ready,
       snap.phase,
@@ -212,13 +329,15 @@ export class GameUI {
       snap.activeDialogue?.isCompleted ?? false,
       snap.timeOfDay > 0.62 ? 2 : snap.timeOfDay > 0.35 ? 1 : 0,
       snap.rating.toFixed(1),
-      snap.orders.map((o) => `${o.id}:${o.dishId}:${o.extraDishId ?? ''}:${Math.round(o.patience * 12)}`),
+      drawerOpen
+        ? snap.orders.length
+        : snap.orders.map((o) => `${o.id}:${o.dishId}:${o.extraDishId ?? ''}:${Math.round(o.patience * 12)}`),
       snap.carried.map((c) => c.dishId),
       snap.mortar.ingredientsAdded.join(','),
       Math.round(snap.mortar.pounds * 10),
       snap.mortar.readyToPlate,
       snap.mortar.matchedRecipe,
-      snap.grillSlots.map((g) => `${g.state}:${Math.round(g.progress * 12)}`),
+      drawerOpen ? snap.grillSlots.length : snap.grillSlots.map((g) => `${g.state}:${Math.round(g.progress * 12)}`),
       snap.upgrades.map((u) => u.level),
       snap.staff.map((s) => s.hired),
       snap.shopItems.map((i) => i.purchasedCount),
@@ -226,6 +345,8 @@ export class GameUI {
       snap.unlockedDishes.join(','),
       snap.muted,
       snap.graphicsQuality,
+      this.isFullscreen,
+      Boolean(this.deferredInstallPrompt),
       snap.toast?.id ?? 0,
       snap.daySummary?.day ?? 0,
     ]);
@@ -337,8 +458,11 @@ export class GameUI {
                 ? `<button class="hud-btn desktop-only" data-action="next-radio" title="เปลี่ยนคลื่น (R)"><span>เปลี่ยนคลื่น</span></button>`
                 : ''
             }
-            <button class="hud-btn" data-action="cycle-view" title="เปลี่ยนมุมมอง (V)">
-              ${iconSvg('camera', 16)}<span class="view-badge">${viewTag}</span>
+            <button class="hud-btn" data-action="cycle-view" title="เปลี่ยนมุมมองกล้อง (V)">
+              ${iconSvg('camera', 16)}<span class="view-badge">มุม:${viewTag}</span>
+            </button>
+            <button class="hud-btn ${this.isFullscreen ? 'active' : ''}" data-action="toggle-fullscreen" title="เล่นเต็มจอ / ออกเต็มจอ" aria-label="เต็มจอ">
+              ${iconSvg(this.isFullscreen ? 'exit-fullscreen' : 'fullscreen', 16)}<span class="hide-sm">${this.isFullscreen ? 'ย่อจอ' : 'เต็มจอ'}</span>
             </button>
             <button class="hud-btn desktop-only ${snap.activeDrawer === 'quests' ? 'active' : ''}" data-action="drawer-quests">
               ${iconSvg('quest', 16)}<span>ภารกิจ</span>
@@ -598,6 +722,8 @@ export class GameUI {
               <button class="btn-secondary btn-icon-sm" data-action="drawer-close">${iconSvg('close', 16)}</button>
             </div>
             <div class="menu-grid">
+              <button class="menu-tile" data-action="cycle-view">${iconSvg('camera', 20)}<span>เปลี่ยนมุมมอง (${viewTag})</span></button>
+              <button class="menu-tile" data-action="toggle-fullscreen">${iconSvg(this.isFullscreen ? 'exit-fullscreen' : 'fullscreen', 20)}<span>${this.isFullscreen ? 'ออกเต็มจอ' : 'เล่นเต็มจอ'}</span></button>
               <button class="menu-tile" data-action="toggle-radio">${iconSvg('radio', 20)}<span>${snap.radioOn ? `วิทยุ: ${stInfo.freq}` : 'เปิดวิทยุอีสาน'}</span></button>
               <button class="menu-tile" data-action="next-radio">${iconSvg('volume', 20)}<span>เปลี่ยนคลื่นเพลง</span></button>
               <button class="menu-tile" data-action="drawer-quests">${iconSvg('quest', 20)}<span>ภารกิจชาวตลาด</span></button>
@@ -605,7 +731,11 @@ export class GameUI {
               <button class="menu-tile" data-action="drawer-upgrades">${iconSvg('upgrade', 20)}<span>อัพเกรดร้าน</span></button>
               <button class="menu-tile" data-action="drawer-staff">${iconSvg('staff', 20)}<span>พนักงาน</span></button>
               <button class="menu-tile" data-action="drawer-settings">${iconSvg('settings', 20)}<span>ตั้งค่า (เสียง/ภาพ)</span></button>
-              <button class="menu-tile" data-action="cycle-mood">${iconSvg(isNight ? 'moon' : 'sun', 20)}<span>${isNight ? 'ค่ำไฟราว' : 'เปลี่ยนแสง'}</span></button>
+              ${
+                !this.isStandalone
+                  ? `<button class="menu-tile" data-action="install-app">${iconSvg('install', 20)}<span>ติดตั้งเป็นแอป</span></button>`
+                  : `<button class="menu-tile" data-action="cycle-mood">${iconSvg(isNight ? 'moon' : 'sun', 20)}<span>${isNight ? 'ค่ำไฟราว' : 'เปลี่ยนแสง'}</span></button>`
+              }
               <button class="menu-tile" data-action="cam-mortar">${iconSvg('mortar', 20)}<span>ไปที่ครก</span></button>
               <button class="menu-tile" data-action="cam-grill">${iconSvg('grill', 20)}<span>ไปเตาย่าง</span></button>
               ${
@@ -889,6 +1019,14 @@ export class GameUI {
             </div>
           </div>
           <div class="drawer-item">
+            <div class="drawer-item-name">หน้าจอและการติดตั้งแอปมือถือ</div>
+            <div class="drawer-item-desc">เล่นเต็มจอผ่านเบราว์เซอร์ได้ทันที หรือติดตั้งไว้บนหน้าจอมือถือเหมือนแอปจริง</div>
+            <div class="settings-sound-row">
+              <button class="settings-pill ${this.isFullscreen ? 'active' : ''}" data-action="toggle-fullscreen">${iconSvg(this.isFullscreen ? 'exit-fullscreen' : 'fullscreen', 15)}<span>${this.isFullscreen ? 'ออกเต็มจอ' : 'เล่นเต็มจอ'}</span></button>
+              <button class="settings-pill" data-action="install-app">${iconSvg('install', 15)}<span>${this.isStandalone ? 'ติดตั้งแล้ว' : 'ติดตั้งแอป'}</span></button>
+            </div>
+          </div>
+          <div class="drawer-item">
             <div class="drawer-item-name">ความละเอียดและคุณภาพกราฟิก</div>
             <div class="drawer-item-desc">ปรับตามความแรงของมือถือหรือคอมพิวเตอร์เพื่อให้เล่นได้ลื่นไหล</div>
             <div class="settings-quality-col">
@@ -963,7 +1101,23 @@ export class GameUI {
       `);
     }
 
+    // Preserve exact drawer & horizontal strip scroll offsets across DOM re-renders!
+    const prevDrawerEl = this.hudEl.querySelector<HTMLElement>('.drawer');
+    const savedDrawerScroll =
+      prevDrawerEl && this.prevDrawerName === snap.activeDrawer ? prevDrawerEl.scrollTop : 0;
+    const savedIngScroll = this.hudEl.querySelector<HTMLElement>('.ingredient-grid')?.scrollLeft ?? 0;
+    const savedOrderScroll = this.hudEl.querySelector<HTMLElement>('.mobile-orders')?.scrollLeft ?? 0;
+    this.prevDrawerName = snap.activeDrawer;
+
     this.hudEl.innerHTML = parts.join('');
+
+    const nextDrawerEl = this.hudEl.querySelector<HTMLElement>('.drawer');
+    if (nextDrawerEl && savedDrawerScroll > 0) nextDrawerEl.scrollTop = savedDrawerScroll;
+    const nextIngEl = this.hudEl.querySelector<HTMLElement>('.ingredient-grid');
+    if (nextIngEl && savedIngScroll > 0) nextIngEl.scrollLeft = savedIngScroll;
+    const nextOrdersEl = this.hudEl.querySelector<HTMLElement>('.mobile-orders');
+    if (nextOrdersEl && savedOrderScroll > 0) nextOrdersEl.scrollLeft = savedOrderScroll;
+
     if (snap.phase === 'story') {
       const host = document.getElementById('story-portrait-host');
       const sc = STORY_SCENES[snap.storyStep] ?? STORY_SCENES[0];
@@ -1078,6 +1232,12 @@ export class GameUI {
             break;
           case 'cycle-view':
             this.engine.cycleViewPerspective();
+            break;
+          case 'toggle-fullscreen':
+            this.toggleFullscreen();
+            break;
+          case 'install-app':
+            void this.promptInstallApp();
             break;
           case 'cycle-mood':
             this.engine.cycleLightingMood();

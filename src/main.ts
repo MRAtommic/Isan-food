@@ -31,3 +31,10 @@ if (import.meta.hot) {
 }
 
 (window as unknown as { __kruaIsan: GameEngine }).__kruaIsan = engine;
+
+// Register lightweight PWA Service Worker so Android/iOS users can install "ครัวอีสาน" as a standalone app
+if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}

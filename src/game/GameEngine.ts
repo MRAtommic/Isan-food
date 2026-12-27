@@ -1394,6 +1394,11 @@ export class GameEngine {
     this.emit();
   }
 
+  notify(text: string, tone: ToastNotice['tone'] = 'gold'): void {
+    this.showToast(text, tone);
+    this.emit();
+  }
+
   private showToast(text: string, tone: ToastNotice['tone']): void {
     this.toast = { id: this.nextId++, text, tone };
     this.toastTimer = 2.6;
