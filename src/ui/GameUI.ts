@@ -1,0 +1,957 @@
+import { GameEngine, WorldLabelData } from '../game/GameEngine';
+import { iconSvg } from '../icons';
+import { GameSnapshot, INGREDIENTS, RECIPE_LEARN_BOOK, RECIPES, STORY_SCENES } from '../types';
+import { StoryPortrait3D } from './StoryPortrait3D';
+
+export class GameUI {
+  private readonly uiRoot: HTMLElement;
+  private readonly worldLabels: HTMLElement;
+  private readonly engine: GameEngine;
+  private readonly loadingEl: HTMLElement;
+  private readonly loadingFillEl: HTMLElement;
+  private readonly titleEl: HTMLElement;
+  private readonly hudEl: HTMLElement;
+  private readonly joystickZone: HTMLElement;
+  private readonly joystickKnob: HTMLElement;
+  private lastRenderKey = '';
+  private storyPortrait = new StoryPortrait3D();
+
+  private joyPointerId: number | null = null;
+  private joyCenterX = 0;
+  private joyCenterY = 0;
+  private readonly joyRadius = 38;
+
+  constructor(uiRoot: HTMLElement, worldLabels: HTMLElement, engine: GameEngine) {
+    this.uiRoot = uiRoot;
+    this.worldLabels = worldLabels;
+    this.engine = engine;
+
+    // Persistent shell nodes prevent DOM flicker & keep touch joystick drag uninterrupted!
+    this.uiRoot.innerHTML = `
+      <div class="loading-veil" data-role="loading">
+        <div class="loading-brand">ครัวอีสาน</div>
+        <div class="loading-track"><div class="loading-fill" data-role="loading-fill" style="width:0%"></div></div>
+      </div>
+      <div class="title-screen hidden" data-role="title">
+        <div class="title-eyebrow">ISAN COURTYARD KITCHEN</div>
+        <h1 class="title-heading">ครัวอีสาน</h1>
+        <p class="title-subtitle">ร้านส้มตำเตาถ่านริมทุ่งยามอัสดง เลือกวัตถุดิบลงครก ตำให้เข้าที่ ปิ้งไก่หอมกรุ่น และเดินข้ามถนนไปตลาดได้</p>
+        <div class="title-actions">
+          <button class="btn-primary" data-action="start">${iconSvg('mortar', 18)}<span>เปิดร้าน</span></button>
+          <button class="btn-secondary hidden" data-action="reset-save" data-role="reset-save">เริ่มร้านใหม่</button>
+          <button class="btn-secondary" data-action="drawer-settings" data-role="title-settings">${iconSvg('settings', 16)}<span>ตั้งค่า</span></button>
+          <span class="title-controls-note">มือถือใช้จอยซ้ายมือ · คอมใช้ WASD · กด V เปลี่ยนมุมมอง</span>
+        </div>
+      </div>
+      <div data-role="hud"></div>
+      <div class="joy-zone hidden" data-role="joy-zone" aria-hidden="true">
+        <div class="joy-ring"><div class="joy-knob" data-role="joy-knob"></div></div>
+      </div>
+    `;
+    this.loadingEl = this.uiRoot.querySelector('[data-role="loading"]')!;
+    this.loadingFillEl = this.uiRoot.querySelector('[data-role="loading-fill"]')!;
+    this.titleEl = this.uiRoot.querySelector('[data-role="title"]')!;
+    this.hudEl = this.uiRoot.querySelector('[data-role="hud"]')!;
+    this.joystickZone = this.uiRoot.querySelector('[data-role="joy-zone"]')!;
+    this.joystickKnob = this.uiRoot.querySelector('[data-role="joy-knob"]')!;
+
+    const startBtn = this.titleEl.querySelector<HTMLElement>('[data-action="start"]');
+    if (startBtn) {
+      startBtn.onpointerdown = (e) => e.stopPropagation();
+      startBtn.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.startGame();
+      };
+    }
+
+    const resetBtn = this.titleEl.querySelector<HTMLElement>('[data-action="reset-save"]');
+    if (resetBtn) {
+      resetBtn.onpointerdown = (e) => e.stopPropagation();
+      resetBtn.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.resetSaveAndStart();
+      };
+    }
+
+    const titleSettingsBtn = this.titleEl.querySelector<HTMLElement>('[data-role="title-settings"]');
+    if (titleSettingsBtn) {
+      titleSettingsBtn.onpointerdown = (e) => e.stopPropagation();
+      titleSettingsBtn.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.setDrawer('settings');
+      };
+    }
+
+    this.bindJoystick();
+  }
+
+  private bindJoystick(): void {
+    const reset = () => {
+      this.joyPointerId = null;
+      this.joystickZone.classList.remove('active');
+      this.joystickKnob.style.transform = 'translate(-50%, -50%)';
+      this.engine.setTouchMove(0, 0);
+    };
+
+    this.joystickZone.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (this.joyPointerId !== null) return;
+      this.joyPointerId = e.pointerId;
+      this.joystickZone.setPointerCapture(e.pointerId);
+      const rect = this.joystickZone.getBoundingClientRect();
+      this.joyCenterX = rect.left + rect.width / 2;
+      this.joyCenterY = rect.top + rect.height / 2;
+      this.joystickZone.classList.add('active');
+      this.updateJoy(e.clientX, e.clientY);
+    });
+
+    this.joystickZone.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== this.joyPointerId) return;
+      e.stopPropagation();
+      e.preventDefault();
+      this.updateJoy(e.clientX, e.clientY);
+    });
+
+    this.joystickZone.addEventListener('pointerup', (e) => {
+      if (e.pointerId !== this.joyPointerId) return;
+      e.stopPropagation();
+      reset();
+    });
+    this.joystickZone.addEventListener('pointercancel', reset);
+  }
+
+  private updateJoy(cx: number, cy: number): void {
+    let dx = cx - this.joyCenterX;
+    let dy = cy - this.joyCenterY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > this.joyRadius) {
+      dx = (dx / dist) * this.joyRadius;
+      dy = (dy / dist) * this.joyRadius;
+    }
+    this.joystickKnob.style.transform = `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px))`;
+    // Right = +X, Up = +Y (forward into screen)
+    this.engine.setTouchMove(dx / this.joyRadius, -dy / this.joyRadius);
+  }
+
+  renderWorldLabels(labels: WorldLabelData[]): void {
+    const html = labels
+      .filter((l) => l.visible)
+      .map((l) => {
+        const style = `left:${Math.round(l.x)}px;top:${Math.round(l.y)}px;`;
+        if (l.kind === 'order' && l.dishId) {
+          const pct = Math.max(0, Math.min(100, (l.patience ?? 1) * 100));
+          const tone = pct < 30 ? 'low' : pct < 60 ? 'mid' : '';
+          return `<div class="world-tag order" style="${style}">
+            <div class="row">${iconSvg(l.dishId, 13)}<span>${RECIPES[l.dishId].shortTh}</span></div>
+            <div class="patience-track"><div class="patience-fill ${tone}" style="width:${pct.toFixed(0)}%"></div></div>
+          </div>`;
+        }
+        if (l.kind === 'dirty') {
+          return `<div class="world-tag dirty" style="${style}">${iconSvg('bell', 12)}<span>${l.label}</span></div>`;
+        }
+        if (l.kind === 'pop') {
+          const pr = Math.max(0, Math.min(1, l.progress ?? 0));
+          const opacity = Math.max(0, 1 - Math.pow(pr, 1.8));
+          const scale = 0.92 + Math.sin(Math.min(1, pr * 3) * Math.PI * 0.5) * 0.14;
+          return `<div class="float-pop ${l.bad ? 'bad' : ''}" style="${style}opacity:${opacity.toFixed(2)};transform:translate(-50%,-50%) scale(${scale.toFixed(2)});">${l.label}</div>`;
+        }
+        return `<div class="world-tag" style="${style}">${l.label}</div>`;
+      })
+      .join('');
+    this.worldLabels.innerHTML = html;
+  }
+
+  render(snap: GameSnapshot): void {
+    this.loadingFillEl.style.width = `${Math.round(snap.loadProgress * 100)}%`;
+    this.loadingEl.classList.toggle('hidden', snap.ready);
+    this.titleEl.classList.toggle('hidden', !(snap.phase === 'title' && snap.ready));
+    const resetBtn = this.titleEl.querySelector<HTMLElement>('[data-role="reset-save"]');
+    if (resetBtn) resetBtn.classList.toggle('hidden', !snap.hasSave);
+
+    // Show thumb joystick cleanly ONLY during active overview exploration (hidden in mortar/grill/drawer)
+    const showJoy = snap.phase === 'playing' && snap.cameraMode === 'overview' && snap.activeDrawer === 'none';
+    this.joystickZone.classList.toggle('hidden', !showJoy);
+
+    const key = JSON.stringify([
+      snap.ready,
+      snap.phase,
+      snap.storyStep,
+      snap.debtPaid,
+      snap.debtCleared,
+      snap.cameraMode,
+      snap.viewPerspective,
+      snap.activeDrawer,
+      snap.shopOpen,
+      snap.nearVenue,
+      snap.nearStation,
+      snap.cash,
+      snap.day,
+      snap.timeOfDay > 0.62 ? 2 : snap.timeOfDay > 0.35 ? 1 : 0,
+      snap.rating.toFixed(1),
+      snap.orders.map((o) => `${o.id}:${Math.round(o.patience * 12)}`),
+      snap.carried.map((c) => c.dishId),
+      snap.mortar.ingredientsAdded.join(','),
+      Math.round(snap.mortar.pounds * 10),
+      snap.mortar.readyToPlate,
+      snap.mortar.matchedRecipe,
+      snap.grillSlots.map((g) => `${g.state}:${Math.round(g.progress * 12)}`),
+      snap.upgrades.map((u) => u.level),
+      snap.staff.map((s) => s.hired),
+      snap.shopItems.map((i) => i.purchasedCount),
+      snap.selectedGrillDish,
+      snap.unlockedDishes.join(','),
+      snap.muted,
+      snap.graphicsQuality,
+      snap.toast?.id ?? 0,
+      snap.daySummary?.day ?? 0,
+    ]);
+    if (key === this.lastRenderKey) return;
+    this.lastRenderKey = key;
+
+    const parts: string[] = [];
+
+    // Opening Family Story Sequence with 3D Animated Talking Face + Real MP3 Lip-Sync
+    if (snap.phase === 'story') {
+      const sc = STORY_SCENES[snap.storyStep] ?? STORY_SCENES[0];
+      const isLast = snap.storyStep >= STORY_SCENES.length - 1;
+      parts.push(`
+        <div class="story-backdrop">
+          <div class="story-card story-card-rich">
+            <div class="story-portrait-col">
+              <div id="story-portrait-host" class="story-portrait-frame"></div>
+              <div class="story-speaker-tag">
+                <div class="story-speaker-name">${sc.speakerName}</div>
+                <div class="story-speaker-role">${sc.speakerRole}</div>
+              </div>
+              <div style="display:flex;gap:6px;width:100%">
+                <button class="btn-secondary btn-compact" style="flex:1" data-action="replay-voice">${iconSvg(snap.muted ? 'mute' : 'volume', 14)}<span>ฟังเสียง</span></button>
+              </div>
+            </div>
+            <div class="story-content-col">
+              <div class="story-meta">
+                <span class="title-eyebrow" style="margin:0">${sc.chapter}</span>
+                <button class="story-skip" data-action="skip-story">ข้ามบทนำ</button>
+              </div>
+              <h2 class="story-title">${sc.title}</h2>
+              <p class="story-body">${sc.body}</p>
+              <div class="story-foot">
+                <div class="level-pips">
+                  ${STORY_SCENES.map((_, i) => `<span class="pip ${i <= snap.storyStep ? 'on' : ''}"></span>`).join('')}
+                </div>
+                <button class="btn-primary" data-action="next-story">
+                  <span>${isLast ? 'เปิดร้านครัวอีสาน' : 'อ่านต่อ'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `);
+    } else {
+      this.storyPortrait.stop();
+    }
+
+    if (snap.phase === 'playing') {
+      const isNight = snap.timeOfDay > 0.62;
+      const orderSlips = snap.orders
+        .slice(0, 5)
+        .map((o) => {
+          const pct = Math.max(0, Math.min(100, o.patience * 100));
+          const tone = pct < 30 ? 'low' : pct < 60 ? 'mid' : '';
+          return `
+            <div class="order-slip ${pct < 30 ? 'urgent' : ''}">
+              <div class="order-slip-head"><span>โต๊ะ ${o.tableIndex + 1}</span><span>฿${RECIPES[o.dishId].price}</span></div>
+              <div class="order-slip-dish">${iconSvg(o.dishId, 13)}<span>${RECIPES[o.dishId].shortTh}</span></div>
+              <div class="patience-track"><div class="patience-fill ${tone}" style="width:${pct.toFixed(0)}%"></div></div>
+            </div>
+          `;
+        })
+        .join('');
+
+      const viewTag =
+        snap.viewPerspective === 'fp'
+          ? '1st'
+          : snap.viewPerspective === 'tp'
+          ? '3rd'
+          : snap.viewPerspective === 'top'
+          ? 'บน'
+          : 'ร้าน';
+
+      // Clean Minimal Single-Row Top HUD (Collapses cleanly on mobile!)
+      parts.push(`
+        <header class="hud-top">
+          <div class="hud-group">
+            <div class="stat-pill">
+              <span class="stat-main">฿${snap.cash.toLocaleString()}</span>
+              <span class="stat-sep"></span>
+              <span class="stat-sub">${iconSvg(isNight ? 'moon' : 'sun', 13)} วันที่ ${snap.day}</span>
+              <span class="stat-sep hide-sm"></span>
+              <span class="stat-sub hide-sm">${iconSvg('star', 12)} ${snap.rating.toFixed(1)}</span>
+            </div>
+          </div>
+
+          <div class="order-rail desktop-only ${snap.orders.length === 0 ? 'empty' : ''}">${orderSlips}</div>
+
+          <div class="hud-group">
+            <button class="hud-btn ${snap.shopOpen ? '' : 'active'}" data-action="toggle-shop" title="เปิดหรือปิดร้าน">
+              <span class="status-dot ${snap.shopOpen ? 'open' : 'closed'}"></span>
+              <span class="hide-sm">${snap.shopOpen ? 'เปิดร้าน' : 'ปิดร้าน'}</span>
+            </button>
+            <button class="hud-btn" data-action="cycle-view" title="เปลี่ยนมุมมอง (V)">
+              ${iconSvg('camera', 16)}<span class="view-badge">${viewTag}</span>
+            </button>
+            <button class="hud-btn desktop-only ${snap.activeDrawer === 'recipes' ? 'active' : ''}" data-action="drawer-recipes">
+              ${iconSvg('book', 16)}<span>สมุดสูตร</span>
+            </button>
+            <button class="hud-btn desktop-only ${snap.activeDrawer === 'upgrades' ? 'active' : ''}" data-action="drawer-upgrades">
+              ${iconSvg('upgrade', 16)}<span>อัพเกรด</span>
+            </button>
+            <button class="hud-btn desktop-only ${snap.activeDrawer === 'staff' ? 'active' : ''}" data-action="drawer-staff">
+              ${iconSvg('staff', 16)}<span>พนักงาน</span>
+            </button>
+            <button class="hud-btn desktop-only" data-action="cycle-mood" title="สลับแสง">${iconSvg(isNight ? 'moon' : 'sun', 16)}</button>
+            <button class="hud-btn desktop-only" data-action="toggle-mute" aria-label="เสียง">${iconSvg(snap.muted ? 'mute' : 'volume', 16)}</button>
+            <button class="hud-btn desktop-only ${snap.activeDrawer === 'settings' ? 'active' : ''}" data-action="drawer-settings" aria-label="ตั้งค่า">${iconSvg('settings', 16)}</button>
+            <button class="hud-btn mobile-only ${snap.activeDrawer === 'menu' ? 'active' : ''}" data-action="drawer-menu" aria-label="เมนู">
+              ${iconSvg('menu', 18)}
+            </button>
+          </div>
+        </header>
+      `);
+
+      // Slim horizontal mobile order rail (hidden when empty so ZERO wasted screen space!)
+      if (snap.orders.length > 0 && snap.cameraMode === 'overview' && snap.activeDrawer === 'none') {
+        parts.push(`<div class="mobile-orders mobile-only">${orderSlips}</div>`);
+      }
+
+      if (snap.toast) {
+        parts.push(`<div class="toast ${snap.toast.tone}">${snap.toast.text}</div>`);
+      }
+
+      if (snap.cameraMode === 'overview' && snap.viewPerspective === 'fp') {
+        parts.push(`<div class="fp-reticle" aria-hidden="true"></div>`);
+      }
+
+      // Mortar close-up cooking dock (horizontal swipe strip on mobile!)
+      if (snap.cameraMode === 'mortar') {
+        const added = new Set(snap.mortar.ingredientsAdded);
+        const pct = Math.round((snap.mortar.pounds / snap.mortar.targetPounds) * 100);
+        const ingBtns = INGREDIENTS.map(
+          (i) => `
+            <button class="ing-btn ${added.has(i.id) ? 'added' : ''}" data-action="add-ing" data-id="${i.id}">
+              <span class="ing-dot" style="background:${i.color}"></span>
+              <span class="ing-name">${i.nameTh}</span>
+              <span class="ing-key hide-sm">${i.keyHint}</span>
+            </button>
+          `
+        ).join('');
+
+        const mortarMenu = (['somtam_thai', 'somtam_puplara', 'tam_taeng', 'tam_sua', 'laab_moo'] as const).filter((d) =>
+          snap.unlockedDishes.includes(d)
+        );
+        const mortarTabs = mortarMenu
+          .map(
+            (d) => `
+              <button class="recipe-pill ${snap.mortar.matchedRecipe === d ? 'matched' : ''}" data-action="autofill-dish" data-id="${d}">
+                ${iconSvg(d, 14)}<span>${RECIPES[d].shortTh}</span>
+              </button>
+            `
+          )
+          .join('');
+
+        parts.push(`
+          <div class="mortar-dock">
+            <div class="mortar-head">
+              <div class="recipe-tabs" style="flex-wrap:wrap">${mortarTabs}</div>
+              <button class="btn-secondary btn-icon-sm" data-action="cam-overview" aria-label="กลับ">${iconSvg('arrow-left', 15)}<span class="hide-sm">กลับ</span></button>
+            </div>
+            <div class="ingredient-grid">${ingBtns}</div>
+            <div class="mortar-actions">
+              <div class="pound-meter">
+                <span class="hud-label pound-pct">${pct}%</span>
+                <div class="pound-track"><div class="pound-fill ${snap.mortar.readyToPlate ? 'done' : ''}" style="width:${pct}%"></div></div>
+              </div>
+              <button class="btn-secondary btn-compact" data-action="reset-mortar">ล้าง</button>
+              <button class="btn-primary btn-compact" data-action="pound">${iconSvg('mortar', 16)}<span>ตำครก</span></button>
+              ${
+                snap.mortar.readyToPlate
+                  ? `<button class="btn-success btn-compact" data-action="plate">${iconSvg('check', 16)}<span>จัดจาน</span></button>`
+                  : ''
+              }
+            </div>
+          </div>
+        `);
+      } else if (snap.cameraMode === 'grill') {
+        const maxSlots = 2 + (snap.upgrades.find((u) => u.id === 'grill_pro')?.level ?? 0);
+        const grillMenu = (['kai_yang', 'kho_mu_yang', 'sua_rong_hai', 'luk_chin'] as const).filter((d) =>
+          snap.unlockedDishes.includes(d)
+        );
+        const dishTabs = grillMenu
+          .map(
+            (d) => `<button class="recipe-pill ${snap.selectedGrillDish === d ? 'matched' : ''}" data-action="select-grill" data-id="${d}">${iconSvg(d, 13)}<span>${RECIPES[d].shortTh}</span></button>`
+          )
+          .join('');
+        const cards = snap.grillSlots
+          .map((s) => {
+            const locked = s.index >= maxSlots;
+            const statusText = locked
+              ? 'ล็อก'
+              : s.state === 'empty'
+              ? `วาง${RECIPES[snap.selectedGrillDish].shortTh}`
+              : s.state === 'cooking'
+              ? 'กำลังย่าง'
+              : s.state === 'perfect'
+              ? 'สุกหอม รับได้'
+              : 'ไหม้ ทิ้ง';
+            return `
+              <button class="grill-slot-card ${s.state}" data-action="grill-slot" data-index="${s.index}">
+                <div class="grill-card-top"><span>${s.state === 'empty' ? `ช่อง ${s.index + 1}` : RECIPES[s.dishId].shortTh}</span>${iconSvg(s.dishId, 14)}</div>
+                <div class="patience-track"><div class="patience-fill ${s.state === 'burnt' ? 'low' : s.state === 'perfect' ? '' : 'mid'}" style="width:${Math.round(s.progress * 100)}%"></div></div>
+                <span class="grill-status">${statusText}</span>
+              </button>
+            `;
+          })
+          .join('');
+        parts.push(`
+          <div class="grill-dock">
+            <div style="display:flex;flex-direction:column;gap:8px;width:100%">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                <div class="recipe-tabs">${dishTabs}</div>
+                <button class="btn-secondary btn-compact" data-action="cam-overview">${iconSvg('arrow-left', 15)}<span>กลับ</span></button>
+              </div>
+              <div class="grill-row">${cards}</div>
+            </div>
+          </div>
+        `);
+      } else {
+        // Overview Bottom HUD (Desktop clean bar + Mobile ultra-clean thumb cluster!)
+        const slots = [0, 1, 2]
+          .map((i) => {
+            const item = snap.carried[i];
+            return item
+              ? `<div class="tray-slot filled">${iconSvg(item.dishId, 14)}<span class="hide-sm">${RECIPES[item.dishId].shortTh}</span></div>`
+              : `<div class="tray-slot"><span class="empty-dot"></span></div>`;
+          })
+          .join('');
+
+        let contextLabel = '';
+        let contextIcon = 'mortar';
+        if (snap.nearVenue) {
+          contextLabel =
+            snap.nearVenue === 'supermarket'
+              ? 'มาร์เก็ต'
+              : snap.nearVenue === 'electronics'
+              ? 'เครื่องครัว'
+              : 'ตลาดสด';
+          contextIcon = 'coin';
+        } else if (snap.nearStation === 'mortar') {
+          contextLabel = 'ตำส้มตำ';
+          contextIcon = 'mortar';
+        } else if (snap.nearStation === 'grill') {
+          contextLabel = 'เตาย่าง';
+          contextIcon = 'grill';
+        } else if (snap.nearStation === 'steamer') {
+          contextLabel = 'ข้าวเหนียว';
+          contextIcon = 'steamer';
+        } else if (snap.nearStation === 'table') {
+          contextLabel = 'เสิร์ฟ / เก็บ';
+          contextIcon = 'bell';
+        }
+
+        // Desktop bottom bar
+        parts.push(`
+          <div class="hud-bottom desktop-only">
+            <div class="tray-panel">
+              <div class="tray-title">${iconSvg('tray', 15)}<span>ถาดเสิร์ฟ</span></div>
+              <div class="tray-slots">${slots}</div>
+            </div>
+            ${
+              contextLabel
+                ? `<button class="context-hint context-btn" data-action="context-act"><span class="key-cap">E</span><span>${contextLabel}</span></button>`
+                : `<div class="context-hint quiet"><span>คลิกครก เตาย่าง โต๊ะ หรือเดินข้ามทางม้าลายไปช้อปปิ้ง</span></div>`
+            }
+            <div class="hud-group">
+              <button class="hud-btn" data-action="cam-mortar">${iconSvg('mortar', 15)}<span>ครก</span></button>
+              <button class="hud-btn" data-action="cam-grill">${iconSvg('grill', 15)}<span>เตาย่าง</span></button>
+              <button class="hud-btn" data-action="pick-rice">${iconSvg('steamer', 15)}<span>ข้าวเหนียว</span></button>
+              ${
+                snap.unlockedDishes.includes('tom_saep')
+                  ? `<button class="hud-btn" data-action="pick-tomsaep">${iconSvg('tom_saep', 15)}<span>ต้มแซ่บ</span></button>`
+                  : ''
+              }
+            </div>
+          </div>
+        `);
+
+        // Mobile bottom-right clean thumb cluster (NEVER blocks center or left joystick!)
+        if (snap.activeDrawer === 'none') {
+          parts.push(`
+            <div class="mobile-actions mobile-only">
+              ${snap.carried.length > 0 ? `<div class="mobile-tray-dots">${slots}</div>` : ''}
+              ${
+                contextLabel
+                  ? `<button class="fab-primary" data-action="context-act">${iconSvg(contextIcon, 20)}<span>${contextLabel}</span></button>`
+                  : `<div class="fab-row">
+                      <button class="fab-mini" data-action="cam-mortar" aria-label="ครก">${iconSvg('mortar', 18)}</button>
+                      <button class="fab-mini" data-action="cam-grill" aria-label="เตาย่าง">${iconSvg('grill', 18)}</button>
+                      <button class="fab-mini" data-action="pick-rice" aria-label="ข้าวเหนียว">${iconSvg('steamer', 18)}</button>
+                    </div>`
+              }
+            </div>
+          `);
+        }
+      }
+
+      // Drawers (Slide-over on Desktop, Sleek Bottom Sheet on Mobile!)
+      if (snap.activeDrawer === 'menu') {
+        parts.push(`
+          <div class="drawer drawer-menu">
+            <div class="sheet-handle mobile-only"></div>
+            <div class="drawer-head">
+              <span class="drawer-title">เมนูร้าน</span>
+              <button class="btn-secondary btn-icon-sm" data-action="drawer-close">${iconSvg('close', 16)}</button>
+            </div>
+            <div class="menu-grid">
+              <button class="menu-tile" data-action="drawer-recipes">${iconSvg('book', 20)}<span>สมุดสูตรของพ่อ</span></button>
+              <button class="menu-tile" data-action="drawer-upgrades">${iconSvg('upgrade', 20)}<span>อัพเกรดร้าน</span></button>
+              <button class="menu-tile" data-action="drawer-staff">${iconSvg('staff', 20)}<span>พนักงาน</span></button>
+              <button class="menu-tile" data-action="drawer-settings">${iconSvg('settings', 20)}<span>ตั้งค่า (เสียง/ภาพ)</span></button>
+              <button class="menu-tile" data-action="cycle-mood">${iconSvg(isNight ? 'moon' : 'sun', 20)}<span>${isNight ? 'ค่ำไฟราว' : 'เปลี่ยนแสง'}</span></button>
+              <button class="menu-tile" data-action="toggle-mute">${iconSvg(snap.muted ? 'mute' : 'volume', 20)}<span>${snap.muted ? 'เปิดเสียง' : 'ปิดเสียง'}</span></button>
+              <button class="menu-tile" data-action="cam-mortar">${iconSvg('mortar', 20)}<span>ไปที่ครก</span></button>
+              <button class="menu-tile" data-action="cam-grill">${iconSvg('grill', 20)}<span>ไปเตาย่าง</span></button>
+              ${
+                snap.unlockedDishes.includes('tom_saep')
+                  ? `<button class="menu-tile" data-action="pick-tomsaep">${iconSvg('tom_saep', 20)}<span>ตักต้มแซ่บ</span></button>`
+                  : ''
+              }
+            </div>
+          </div>
+        `);
+      } else if (snap.activeDrawer === 'recipes') {
+        const debtPct = Math.round((snap.debtPaid / snap.debtGoal) * 100);
+        const learnCards = RECIPE_LEARN_BOOK.map((entry) => {
+          const learned = snap.unlockedDishes.includes(entry.dishId);
+          const rec = RECIPES[entry.dishId];
+          return `
+            <div class="drawer-item">
+              <div class="drawer-item-top">
+                <div class="drawer-item-icon">${iconSvg(entry.dishId, 18)}</div>
+                <div style="flex:1">
+                  <div class="drawer-item-name">${rec.nameTh}</div>
+                  <div class="drawer-item-desc">${entry.noteTh}</div>
+                  <div class="hud-label" style="margin-top:4px">${entry.hintTh}</div>
+                </div>
+              </div>
+              <div class="drawer-item-foot">
+                <span class="hud-label">${learned ? 'เปิดขายแล้ว' : 'สูตรในสมุดของพ่อ'}</span>
+                ${
+                  learned
+                    ? `<span style="color:var(--pandan);font-size:12.5px;font-weight:600">เรียนรู้แล้ว</span>`
+                    : `<button class="btn-primary btn-compact" data-action="learn-recipe" data-id="${entry.dishId}">ฝึกทำ ฿${entry.learnCost}</button>`
+                }
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        parts.push(`
+          <div class="drawer">
+            <div class="sheet-handle mobile-only"></div>
+            <div class="drawer-head">
+              <span class="drawer-title">สมุดสูตรของพ่อ</span>
+              <button class="btn-secondary btn-icon-sm" data-action="drawer-close">${iconSvg('close', 16)}</button>
+            </div>
+            <div class="drawer-item" style="border-color:rgba(214,173,114,0.38)">
+              <div class="drawer-item-name">เป้าหมายปลดหนี้ค่ารักษาพ่อ</div>
+              <div class="drawer-item-desc">ส่งเงินสะสมจากร้านช่วยค่ารักษาและค่าใช้จ่ายที่บ้าน (${snap.debtPaid.toLocaleString()} / ${snap.debtGoal.toLocaleString()} บาท)</div>
+              <div class="pound-track" style="margin:4px 0"><div class="pound-fill ${snap.debtCleared ? 'done' : ''}" style="width:${debtPct}%"></div></div>
+              <div class="drawer-item-foot">
+                <span class="hud-label">${snap.debtCleared ? 'ชำระครบแล้ว' : `คงเหลือ ฿${(snap.debtGoal - snap.debtPaid).toLocaleString()}`}</span>
+                ${
+                  snap.debtCleared
+                    ? `<span style="color:var(--pandan);font-size:12.5px;font-weight:600">ครอบครัวพ้นวิกฤต</span>`
+                    : `<button class="btn-success btn-compact" data-action="pay-debt">ส่งเงิน ฿300</button>`
+                }
+              </div>
+            </div>
+            ${learnCards}
+          </div>
+        `);
+      } else if (snap.activeDrawer === 'upgrades') {
+        const categories: { key: 'shop' | 'equipment' | 'decor'; label: string }[] = [
+          { key: 'shop', label: 'โต๊ะและบริการลูกค้า' },
+          { key: 'equipment', label: 'เครื่องครัวและอุปกรณ์' },
+          { key: 'decor', label: 'ความเย็นสบาย & บรรยากาศ' },
+        ];
+        const sections = categories
+          .map((cat) => {
+            const list = snap.upgrades.filter((u) => u.category === cat.key);
+            if (list.length === 0) return '';
+            const cards = list
+              .map((u) => {
+                const maxed = u.level >= u.maxLevel;
+                const pips = Array.from({ length: u.maxLevel })
+                  .map((_, i) => `<span class="pip ${i < u.level ? 'on' : ''}"></span>`)
+                  .join('');
+                return `
+                  <div class="drawer-item">
+                    <div class="drawer-item-top">
+                      <div class="drawer-item-icon">${iconSvg(u.icon, 18)}</div>
+                      <div style="flex:1">
+                        <div class="drawer-item-name">${u.nameTh}</div>
+                        <div class="drawer-item-desc">${u.descTh}</div>
+                      </div>
+                    </div>
+                    <div class="drawer-item-foot">
+                      <div class="level-pips">${pips}</div>
+                      ${
+                        maxed
+                          ? `<span class="hud-label">สูงสุด</span>`
+                          : `<button class="btn-primary btn-compact" data-action="buy-upgrade" data-id="${u.id}">฿${u.cost}</button>`
+                      }
+                    </div>
+                  </div>
+                `;
+              })
+              .join('');
+            return `<div class="upgrade-group-label">${cat.label}</div>${cards}`;
+          })
+          .join('');
+        parts.push(`
+          <div class="drawer">
+            <div class="sheet-handle mobile-only"></div>
+            <div class="drawer-head">
+              <span class="drawer-title">อัพเกรดร้านและอุปกรณ์ (${snap.upgrades.reduce((a, b) => a + b.level, 0)}/${snap.upgrades.reduce((a, b) => a + b.maxLevel, 0)})</span>
+              <button class="btn-secondary btn-icon-sm" data-action="drawer-close">${iconSvg('close', 16)}</button>
+            </div>
+            ${sections}
+          </div>
+        `);
+      } else if (snap.activeDrawer === 'staff') {
+        const items = snap.staff
+          .map(
+            (s) => `
+            <div class="drawer-item">
+              <div class="drawer-item-top">
+                <div class="drawer-item-icon">${iconSvg('staff', 18)}</div>
+                <div style="flex:1">
+                  <div class="drawer-item-name">${s.nameTh} · ${s.roleTh}</div>
+                  <div class="drawer-item-desc">${s.descTh}</div>
+                </div>
+              </div>
+              <div class="drawer-item-foot">
+                <span class="hud-label">฿${s.wagePerDay}/วัน</span>
+                ${
+                  s.hired
+                    ? `<span style="color:var(--pandan);font-size:12.5px;font-weight:600">กำลังทำงาน</span>`
+                    : `<button class="btn-primary btn-compact" data-action="hire-staff" data-id="${s.id}">จ้าง ฿${s.hireCost}</button>`
+                }
+              </div>
+            </div>
+          `
+          )
+          .join('');
+        parts.push(`
+          <div class="drawer">
+            <div class="sheet-handle mobile-only"></div>
+            <div class="drawer-head">
+              <span class="drawer-title">จ้างพนักงานช่วยร้าน</span>
+              <button class="btn-secondary btn-icon-sm" data-action="drawer-close">${iconSvg('close', 16)}</button>
+            </div>
+            ${items}
+          </div>
+        `);
+      } else if (
+        snap.activeDrawer === 'shop_supermarket' ||
+        snap.activeDrawer === 'shop_electronics' ||
+        snap.activeDrawer === 'shop_market'
+      ) {
+        const venue = snap.activeDrawer.replace('shop_', '') as 'supermarket' | 'electronics' | 'market';
+        const titles = {
+          supermarket: 'มาร์เก็ตอีสาน · ซุปเปอร์มาร์เก็ต',
+          electronics: 'ไทยโฮม & เทค · เครื่องครัวและไฟฟ้า',
+          market: 'ตลาดสดอีสาน',
+        };
+        const items = snap.shopItems
+          .filter((i) => i.venue === venue)
+          .map((item) => {
+            const maxed = item.maxPurchases !== undefined && item.purchasedCount >= item.maxPurchases;
+            return `
+              <div class="drawer-item">
+                <div class="drawer-item-top">
+                  <div class="drawer-item-icon">${iconSvg(venue === 'electronics' ? 'upgrade' : venue === 'market' ? 'mortar' : 'coin', 18)}</div>
+                  <div style="flex:1">
+                    <div class="drawer-item-name">${item.nameTh}</div>
+                    <div class="drawer-item-desc">${item.descTh}</div>
+                  </div>
+                </div>
+                <div class="drawer-item-foot">
+                  <span class="hud-label">ซื้อแล้ว ${item.purchasedCount}/${item.maxPurchases ?? '∞'}</span>
+                  ${
+                    maxed
+                      ? `<span class="hud-label">ครบแล้ว</span>`
+                      : `<button class="btn-primary btn-compact" data-action="buy-shop-item" data-id="${item.id}">฿${item.cost}</button>`
+                  }
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+        parts.push(`
+          <div class="drawer">
+            <div class="sheet-handle mobile-only"></div>
+            <div class="drawer-head">
+              <span class="drawer-title">${titles[venue]}</span>
+              <button class="btn-secondary btn-icon-sm" data-action="drawer-close">${iconSvg('close', 16)}</button>
+            </div>
+            ${items}
+          </div>
+        `);
+      }
+    }
+
+    // Settings drawer works seamlessly on BOTH Title Screen AND During Gameplay!
+    if (snap.activeDrawer === 'settings') {
+      const qOpts: { id: 'low' | 'medium' | 'high'; title: string; desc: string }[] = [
+        { id: 'low', title: 'ประหยัด · ลื่นสุด (แนะนำมือถือ)', desc: 'ปิดแสงฟุ้งและเงาหนัก เพื่อเฟรมเรต 60 FPS ที่เสถียรและประหยัดแบต' },
+        { id: 'medium', title: 'สมดุล (ค่ากลาง)', desc: 'ความละเอียดคมชัดพร้อมแสงเงาสวยงาม ใช้งานลื่นไหลบนมือถือรุ่นใหม่' },
+        { id: 'high', title: 'คมชัดสูงสุด (แนะนำคอม)', desc: 'เงา 2048px เต็มรูปแบบ แสงไฟราว Bloom และความละเอียดสูง' },
+      ];
+      parts.push(`
+        <div class="drawer drawer-settings">
+          <div class="sheet-handle mobile-only"></div>
+          <div class="drawer-head">
+            <span class="drawer-title">ตั้งค่าเกม</span>
+            <button class="btn-secondary btn-icon-sm" data-action="drawer-close">${iconSvg('close', 16)}</button>
+          </div>
+          <div class="drawer-item">
+            <div class="drawer-item-name">ระบบเสียงและเสียงพากย์</div>
+            <div class="drawer-item-desc">เปิดหรือปิดเสียงเอฟเฟกต์ทำอาหาร เสียงตลาด และเสียงพากย์ตัวละคร</div>
+            <div class="settings-sound-row">
+              <button class="settings-pill ${!snap.muted ? 'active' : ''}" data-action="set-sound" data-id="on">${iconSvg('volume', 15)}<span>เปิดเสียง</span></button>
+              <button class="settings-pill ${snap.muted ? 'active' : ''}" data-action="set-sound" data-id="off">${iconSvg('mute', 15)}<span>ปิดเสียง</span></button>
+            </div>
+          </div>
+          <div class="drawer-item">
+            <div class="drawer-item-name">ความละเอียดและคุณภาพกราฟิก</div>
+            <div class="drawer-item-desc">ปรับตามความแรงของมือถือหรือคอมพิวเตอร์เพื่อให้เล่นได้ลื่นไหล</div>
+            <div class="settings-quality-col">
+              ${qOpts
+                .map(
+                  (q) => `
+                  <button class="settings-quality-card ${snap.graphicsQuality === q.id ? 'active' : ''}" data-action="set-quality" data-id="${q.id}">
+                    <div class="settings-q-head"><span>${q.title}</span>${snap.graphicsQuality === q.id ? iconSvg('check', 15) : ''}</div>
+                    <div class="settings-q-desc">${q.desc}</div>
+                  </button>
+                `
+                )
+                .join('')}
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    if (snap.phase === 'day_summary' && snap.daySummary) {
+      const ds = snap.daySummary;
+      parts.push(`
+        <div class="summary-backdrop">
+          <div class="summary-card">
+            <div class="title-eyebrow" style="margin:0">สรุปยอดขายประจำวัน</div>
+            <div class="summary-title">ปิดร้านวันที่ ${ds.day}</div>
+            <div class="summary-grid">
+              <span class="muted">เสิร์ฟสำเร็จ</span><span>${ds.servedCount} จาน</span>
+              <span class="muted">ลูกค้าเดินออก</span><span>${ds.missedCount} โต๊ะ</span>
+              <span class="muted">รายได้อาหาร</span><span>฿${ds.revenue}</span>
+              <span class="muted">ทิปลูกค้า</span><span>฿${ds.tips}</span>
+              <span class="muted">ค่าแรงพนักงาน</span><span>-฿${ds.wages}</span>
+              <span class="total">กำไรสุทธิ</span><span class="total">฿${ds.netProfit}</span>
+            </div>
+            <button class="btn-primary" style="justify-content:center" data-action="next-day">เปิดร้านวันที่ ${ds.day + 1}</button>
+          </div>
+        </div>
+      `);
+    }
+
+    this.hudEl.innerHTML = parts.join('');
+    if (snap.phase === 'story') {
+      const host = document.getElementById('story-portrait-host');
+      const sc = STORY_SCENES[snap.storyStep] ?? STORY_SCENES[0];
+      if (host) {
+        void this.storyPortrait.attachAndPlay(host, sc.speakerId, sc.audioUrl, snap.muted);
+      }
+    }
+
+    // Settings drawer works seamlessly on BOTH Title Screen AND During Gameplay!
+    if (snap.activeDrawer === 'settings') {
+      const qOpts: { id: 'low' | 'medium' | 'high'; title: string; desc: string }[] = [
+        { id: 'low', title: 'ประหยัด · ลื่นสุด (แนะนำมือถือ)', desc: 'ปิดแสงฟุ้งและเงาหนัก เพื่อเฟรมเรต 60 FPS ที่เสถียรและประหยัดแบต' },
+        { id: 'medium', title: 'สมดุล (ค่ากลาง)', desc: 'ความละเอียดคมชัดพร้อมแสงเงาสวยงาม ใช้งานลื่นไหลบนมือถือรุ่นใหม่' },
+        { id: 'high', title: 'คมชัดสูงสุด (แนะนำคอม)', desc: 'เงา 2048px เต็มรูปแบบ แสงไฟราว Bloom และความละเอียดสูง' },
+      ];
+      parts.push(`
+        <div class="drawer drawer-settings">
+          <div class="sheet-handle mobile-only"></div>
+          <div class="drawer-head">
+            <span class="drawer-title">ตั้งค่าเกม</span>
+            <button class="btn-secondary btn-icon-sm" data-action="drawer-close">${iconSvg('close', 16)}</button>
+          </div>
+          <div class="drawer-item">
+            <div class="drawer-item-name">ระบบเสียงและเสียงพากย์</div>
+            <div class="drawer-item-desc">เปิดหรือปิดเสียงเอฟเฟกต์ทำอาหาร เสียงตลาด และเสียงพากย์ตัวละคร</div>
+            <div class="settings-sound-row">
+              <button class="settings-pill ${!snap.muted ? 'active' : ''}" data-action="set-sound" data-id="on">${iconSvg('volume', 15)}<span>เปิดเสียง</span></button>
+              <button class="settings-pill ${snap.muted ? 'active' : ''}" data-action="set-sound" data-id="off">${iconSvg('mute', 15)}<span>ปิดเสียง</span></button>
+            </div>
+          </div>
+          <div class="drawer-item">
+            <div class="drawer-item-name">ความละเอียดและคุณภาพกราฟิก</div>
+            <div class="drawer-item-desc">ปรับตามความแรงของมือถือหรือคอมพิวเตอร์เพื่อให้เล่นได้ลื่นไหล</div>
+            <div class="settings-quality-col">
+              ${qOpts
+                .map(
+                  (q) => `
+                  <button class="settings-quality-card ${snap.graphicsQuality === q.id ? 'active' : ''}" data-action="set-quality" data-id="${q.id}">
+                    <div class="settings-q-head"><span>${q.title}</span>${snap.graphicsQuality === q.id ? iconSvg('check', 15) : ''}</div>
+                    <div class="settings-q-desc">${q.desc}</div>
+                  </button>
+                `
+                )
+                .join('')}
+            </div>
+          </div>
+        </div>
+      `);
+    }
+    this.bindButtons();
+  }
+
+  private bindButtons(): void {
+    this.hudEl.querySelectorAll<HTMLElement>('[data-action]').forEach((el) => {
+      el.onpointerdown = (e) => e.stopPropagation();
+      el.onclick = (e) => {
+        e.stopPropagation();
+        const action = el.dataset.action;
+        const id = el.dataset.id ?? '';
+        switch (action) {
+          case 'start':
+            this.engine.startGame();
+            break;
+          case 'next-day':
+            this.engine.startNextDay();
+            break;
+          case 'next-story':
+            this.engine.advanceStory();
+            break;
+          case 'skip-story':
+            this.storyPortrait.stop();
+            this.engine.skipStory();
+            break;
+          case 'replay-voice':
+            this.storyPortrait.replayVoice();
+            break;
+          case 'drawer-recipes':
+            this.engine.setDrawer('recipes');
+            break;
+          case 'learn-recipe':
+            this.engine.learnRecipe(id as any);
+            break;
+          case 'pay-debt':
+            this.engine.payFamilyDebt(300);
+            break;
+          case 'autofill-dish':
+            this.engine.autoFillRecipe(id as any);
+            break;
+          case 'pick-tomsaep':
+            this.engine.pickupStickyRice('tom_saep');
+            break;
+          case 'drawer-menu':
+            this.engine.setDrawer('menu');
+            break;
+          case 'drawer-upgrades':
+            this.engine.setDrawer('upgrades');
+            break;
+          case 'drawer-staff':
+            this.engine.setDrawer('staff');
+            break;
+          case 'drawer-settings':
+            this.engine.setDrawer('settings');
+            break;
+          case 'set-sound':
+            this.engine.setMuted(id === 'off');
+            this.storyPortrait.setMuted(id === 'off');
+            break;
+          case 'set-quality':
+            if (id === 'low' || id === 'medium' || id === 'high') {
+              this.engine.setGraphicsQuality(id);
+            }
+            break;
+          case 'drawer-close':
+            this.engine.setDrawer('none');
+            break;
+          case 'toggle-shop':
+            this.engine.toggleShopOpen();
+            break;
+          case 'buy-shop-item':
+            this.engine.buyShopItem(id);
+            break;
+          case 'context-act':
+            this.engine.triggerContextAction();
+            break;
+          case 'cycle-view':
+            this.engine.cycleViewPerspective();
+            break;
+          case 'cycle-mood':
+            this.engine.cycleLightingMood();
+            break;
+          case 'toggle-mute':
+            this.engine.toggleMute();
+            break;
+          case 'cam-overview':
+            this.engine.setCameraMode('overview');
+            break;
+          case 'cam-mortar':
+            this.engine.setCameraMode('mortar');
+            break;
+          case 'cam-grill':
+            this.engine.setCameraMode('grill');
+            break;
+          case 'pick-rice':
+            this.engine.pickupStickyRice();
+            break;
+          case 'add-ing':
+            this.engine.addIngredient(id as any);
+            break;
+          case 'autofill-thai':
+            this.engine.autoFillRecipe('somtam_thai');
+            break;
+          case 'autofill-pu':
+            this.engine.autoFillRecipe('somtam_puplara');
+            break;
+          case 'pound':
+            this.engine.poundMortar();
+            break;
+          case 'plate':
+            this.engine.plateMortar();
+            break;
+          case 'reset-mortar':
+            this.engine.resetMortar();
+            break;
+          case 'select-grill':
+            this.engine.selectGrillDish(id as any);
+            break;
+          case 'grill-slot':
+            this.engine.interactGrillSlot(Number(el.dataset.index ?? 0));
+            break;
+          case 'buy-upgrade':
+            this.engine.buyUpgrade(id);
+            break;
+          case 'hire-staff':
+            this.engine.hireStaff(id as any);
+            break;
+        }
+      };
+    });
+  }
+}

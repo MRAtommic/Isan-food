@@ -1,0 +1,644 @@
+export type DishId =
+  | 'somtam_thai'
+  | 'somtam_puplara'
+  | 'kai_yang'
+  | 'khao_niao'
+  | 'kho_mu_yang'
+  | 'sua_rong_hai'
+  | 'luk_chin'
+  | 'tam_taeng'
+  | 'tam_sua'
+  | 'laab_moo'
+  | 'tom_saep';
+
+export type IngredientId =
+  | 'papaya'
+  | 'chili'
+  | 'garlic'
+  | 'tomato'
+  | 'longbean'
+  | 'lime'
+  | 'fishsauce'
+  | 'palmsugar'
+  | 'peanut'
+  | 'plara'
+  | 'crab';
+
+export interface IngredientDef {
+  id: IngredientId;
+  nameTh: string;
+  keyHint: string;
+  color: string;
+  bowlOffset: [number, number]; // local x, z around mortar center
+  count: number; // default portion particles spawned
+}
+
+export interface RecipeDef {
+  id: DishId;
+  nameTh: string;
+  shortTh: string;
+  price: number;
+  category: 'mortar' | 'grill' | 'steamer';
+  ingredients?: IngredientId[];
+  poundsNeeded?: number;
+  grillTime?: number;
+}
+
+export interface UpgradeDef {
+  id: string;
+  nameTh: string;
+  descTh: string;
+  cost: number;
+  level: number;
+  maxLevel: number;
+  category: 'shop' | 'equipment' | 'decor';
+  icon: 'table' | 'mortar' | 'grill' | 'lantern' | 'sign' | 'cooler' | 'fan' | 'cushion' | 'prep' | 'steamer';
+}
+
+export interface StaffDef {
+  id: 'kaew' | 'somchai' | 'bua';
+  nameTh: string;
+  roleTh: string;
+  descTh: string;
+  hireCost: number;
+  wagePerDay: number;
+  hired: boolean;
+  shirtColor: string;
+  accentColor: string;
+}
+
+export type CameraMode = 'overview' | 'mortar' | 'grill' | 'steamer';
+
+export type ViewPerspective = 'iso' | 'tp' | 'fp' | 'top';
+
+export type GraphicsQuality = 'low' | 'medium' | 'high';
+
+export type ShopVenueId = 'supermarket' | 'electronics' | 'market';
+
+export interface ShopItemDef {
+  id: string;
+  venue: ShopVenueId;
+  nameTh: string;
+  descTh: string;
+  cost: number;
+  purchasedCount: number;
+  maxPurchases?: number;
+  kind: 'quality_boost' | 'tip_boost' | 'upgrade_ref' | 'unlock_dish';
+  upgradeRef?: string;
+  unlockDish?: DishId;
+}
+
+export interface RecipeLearnDef {
+  dishId: DishId;
+  learnCost: number;
+  noteTh: string;
+  hintTh: string;
+}
+
+export type GamePhase = 'title' | 'story' | 'playing' | 'day_summary';
+
+export interface OrderSnapshot {
+  id: string;
+  tableIndex: number;
+  dishId: DishId;
+  patience: number; // 0..1
+  maxPatience: number;
+  served: boolean;
+}
+
+export interface MortarState {
+  ingredientsAdded: IngredientId[];
+  pounds: number;
+  targetPounds: number;
+  matchedRecipe: DishId | null;
+  readyToPlate: boolean;
+}
+
+export interface GrillSlotState {
+  index: number;
+  dishId: DishId;
+  state: 'empty' | 'cooking' | 'perfect' | 'burnt';
+  progress: number; // 0..1 (0.62..0.90 is perfect)
+}
+
+export interface CarriedDish {
+  dishId: DishId;
+  quality: number; // 0.6..1.5
+}
+
+export interface ToastNotice {
+  id: number;
+  text: string;
+  tone: 'gold' | 'green' | 'terracotta';
+}
+
+export interface DaySummary {
+  day: number;
+  servedCount: number;
+  missedCount: number;
+  revenue: number;
+  tips: number;
+  wages: number;
+  netProfit: number;
+  rating: number;
+}
+
+export interface GameSnapshot {
+  phase: GamePhase;
+  cameraMode: CameraMode;
+  viewPerspective: ViewPerspective;
+  cash: number;
+  day: number;
+  timeOfDay: number; // 0..1 (0 = golden afternoon, 0.55 = amber dusk, 1 = night lanterns)
+  dayProgress: number; // 0..1 remaining service shift
+  rating: number;
+  combo: number;
+  servedToday: number;
+  orders: OrderSnapshot[];
+  carried: CarriedDish[];
+  mortar: MortarState;
+  grillSlots: GrillSlotState[];
+  upgrades: UpgradeDef[];
+  staff: StaffDef[];
+  activeDrawer: 'none' | 'menu' | 'upgrades' | 'staff' | 'recipes' | 'settings' | 'shop_supermarket' | 'shop_electronics' | 'shop_market';
+  storyStep: number;
+  debtPaid: number;
+  debtGoal: number;
+  debtCleared: boolean;
+  shopOpen: boolean;
+  freshnessBonus: number; // +0.0..+0.6 extra quality multiplier from shopping
+  shopItems: ShopItemDef[];
+  unlockedDishes: DishId[];
+  selectedGrillDish: DishId;
+  hasSave: boolean;
+  nearVenue: ShopVenueId | null;
+  muted: boolean;
+  graphicsQuality: GraphicsQuality;
+  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table';
+  nearTableIndex: number;
+  daySummary: DaySummary | null;
+  toast: ToastNotice | null;
+  loadProgress: number;
+  ready: boolean;
+}
+
+export const INGREDIENTS: IngredientDef[] = [
+  { id: 'papaya', nameTh: 'มะละกอ', keyHint: '1', color: '#e6edd0', bowlOffset: [-0.46, 0.22], count: 8 },
+  { id: 'chili', nameTh: 'พริกแดง', keyHint: '2', color: '#c82b1e', bowlOffset: [-0.26, 0.34], count: 4 },
+  { id: 'garlic', nameTh: 'กระเทียม', keyHint: '3', color: '#efe6cf', bowlOffset: [0.0, 0.38], count: 3 },
+  { id: 'tomato', nameTh: 'มะเขือเทศ', keyHint: '4', color: '#d9412d', bowlOffset: [0.26, 0.34], count: 4 },
+  { id: 'longbean', nameTh: 'ถั่วฝักยาว', keyHint: '5', color: '#588c34', bowlOffset: [0.46, 0.22], count: 5 },
+  { id: 'lime', nameTh: 'มะนาว', keyHint: '6', color: '#8ab83d', bowlOffset: [-0.50, -0.05], count: 3 },
+  { id: 'fishsauce', nameTh: 'น้ำปลา', keyHint: '7', color: '#9c4e1c', bowlOffset: [-0.36, -0.26], count: 3 },
+  { id: 'palmsugar', nameTh: 'น้ำตาลปี๊บ', keyHint: '8', color: '#c98e46', bowlOffset: [0.36, -0.26], count: 3 },
+  { id: 'peanut', nameTh: 'ถั่วลิสง', keyHint: '9', color: '#d9b27a', bowlOffset: [0.50, -0.05], count: 5 },
+  { id: 'plara', nameTh: 'ปลาร้า', keyHint: 'Q', color: '#593322', bowlOffset: [-0.17, -0.34], count: 3 },
+  { id: 'crab', nameTh: 'ปูเค็ม', keyHint: 'R', color: '#2b2024', bowlOffset: [0.17, -0.34], count: 2 },
+];
+
+export const INGREDIENT_MAP: Record<IngredientId, IngredientDef> = Object.fromEntries(
+  INGREDIENTS.map((i) => [i.id, i])
+) as Record<IngredientId, IngredientDef>;
+
+export const RECIPES: Record<DishId, RecipeDef> = {
+  somtam_thai: {
+    id: 'somtam_thai',
+    nameTh: 'ส้มตำไทย',
+    shortTh: 'ตำไทย',
+    price: 65,
+    category: 'mortar',
+    ingredients: ['papaya', 'chili', 'garlic', 'tomato', 'longbean', 'lime', 'fishsauce', 'palmsugar', 'peanut'],
+    poundsNeeded: 6,
+  },
+  somtam_puplara: {
+    id: 'somtam_puplara',
+    nameTh: 'ส้มตำปูปลาร้า',
+    shortTh: 'ปูปลาร้า',
+    price: 75,
+    category: 'mortar',
+    ingredients: ['papaya', 'chili', 'garlic', 'tomato', 'lime', 'plara', 'crab'],
+    poundsNeeded: 6,
+  },
+  tam_taeng: {
+    id: 'tam_taeng',
+    nameTh: 'ตำแตงปลาร้าหอม',
+    shortTh: 'ตำแตง',
+    price: 85,
+    category: 'mortar',
+    ingredients: ['papaya', 'chili', 'garlic', 'tomato', 'lime', 'plara'],
+    poundsNeeded: 5,
+  },
+  tam_sua: {
+    id: 'tam_sua',
+    nameTh: 'ตำซั่วปูปลาร้าเครื่องแน่น',
+    shortTh: 'ตำซั่ว',
+    price: 95,
+    category: 'mortar',
+    ingredients: ['papaya', 'chili', 'garlic', 'tomato', 'longbean', 'lime', 'plara', 'crab'],
+    poundsNeeded: 6,
+  },
+  laab_moo: {
+    id: 'laab_moo',
+    nameTh: 'ลาบหมูคั่วข้าวคั่ว',
+    shortTh: 'ลาบหมู',
+    price: 115,
+    category: 'mortar',
+    ingredients: ['chili', 'garlic', 'lime', 'fishsauce'],
+    poundsNeeded: 5,
+  },
+  tom_saep: {
+    id: 'tom_saep',
+    nameTh: 'ต้มแซ่บกระดูกอ่อนหม้อดิน',
+    shortTh: 'ต้มแซ่บ',
+    price: 135,
+    category: 'steamer',
+  },
+  kai_yang: {
+    id: 'kai_yang',
+    nameTh: 'ไก่ย่างเตาถ่าน',
+    shortTh: 'ไก่ย่าง',
+    price: 85,
+    category: 'grill',
+    grillTime: 10.5,
+  },
+  kho_mu_yang: {
+    id: 'kho_mu_yang',
+    nameTh: 'คอหมูย่างเตาถ่าน',
+    shortTh: 'คอหมูย่าง',
+    price: 105,
+    category: 'grill',
+    grillTime: 11.0,
+  },
+  sua_rong_hai: {
+    id: 'sua_rong_hai',
+    nameTh: 'เสือร้องไห้ (เนื้อย่าง)',
+    shortTh: 'เสือร้องไห้',
+    price: 125,
+    category: 'grill',
+    grillTime: 11.5,
+  },
+  luk_chin: {
+    id: 'luk_chin',
+    nameTh: 'ลูกชิ้นปิ้งเสียบไม้',
+    shortTh: 'ลูกชิ้นปิ้ง',
+    price: 55,
+    category: 'grill',
+    grillTime: 7.5,
+  },
+  khao_niao: {
+    id: 'khao_niao',
+    nameTh: 'ข้าวเหนียวร้อนๆ',
+    shortTh: 'ข้าวเหนียว',
+    price: 25,
+    category: 'steamer',
+  },
+};
+
+export const RECIPE_LEARN_BOOK: RecipeLearnDef[] = [
+  {
+    dishId: 'tam_taeng',
+    learnCost: 130,
+    noteTh: 'บันทึกของพ่อ: "ตำแตงไม่ต้องตำแรง แค่บุบพริกกระเทียมแล้วคลุกปลาร้าให้เข้าเนื้อ"',
+    hintTh: 'ทำที่ครก · ราคาจานละ ฿85',
+  },
+  {
+    dishId: 'tam_sua',
+    learnCost: 175,
+    noteTh: 'บันทึกของพ่อ: "ใส่ถั่วฝักยาวเพิ่มความกรอบ คลุกปูเค็มและปลาร้าต้มสุก"',
+    hintTh: 'ทำที่ครก · ราคาจานละ ฿95',
+  },
+  {
+    dishId: 'laab_moo',
+    learnCost: 230,
+    noteTh: 'บันทึกของพ่อ: "คั่วข้าวเหนียวให้เหลืองหอม โรยพริกป่น น้ำปลา และมะนาวสด"',
+    hintTh: 'คลุกที่ครก (พริก กระเทียม มะนาว น้ำปลา) · จานละ ฿115',
+  },
+  {
+    dishId: 'tom_saep',
+    learnCost: 310,
+    noteTh: 'บันทึกของพ่อ: "เคี่ยวซุปสมุนไพรร้อนๆ ในหม้อดิน เสิร์ฟคู่ข้าวเหนียวขายดีมาก"',
+    hintTh: 'หยิบจากเตานึ่งหม้อร้อน · ชามละ ฿135',
+  },
+];
+
+export type StorySpeakerId = 'dad' | 'mom' | 'kid' | 'protagonist';
+
+export interface StorySceneDef {
+  chapter: string;
+  speakerId: StorySpeakerId;
+  speakerName: string;
+  speakerRole: string;
+  title: string;
+  body: string;
+  audioUrl: string;
+}
+
+export const STORY_SCENES: StorySceneDef[] = [
+  {
+    chapter: 'บทที่ ๑ · หน้าห้องพักฟื้น',
+    speakerId: 'dad',
+    speakerName: 'พ่อสมบูรณ์',
+    speakerRole: 'คนแก่ · เจ้าของร้านเดิม',
+    title: 'วันที่เตาถ่านต้องหยุดลง',
+    body: '“พ่อขอโทษนะลูก รถชนคราวนี้หมอให้พักยาวอีกหลายเดือน เตาถ่านหน้าบ้านคงต้องดับลงสักพัก ค่ารักษาก็ยังค้างอยู่อีกตั้งพันห้าร้อยบาท”',
+    audioUrl: './audio/story/scene_1_dad.mp3',
+  },
+  {
+    chapter: 'บทที่ ๒ · ความหวังในครัว',
+    speakerId: 'mom',
+    speakerName: 'แม่ทองดี',
+    speakerRole: 'ผู้หญิง · กำลังใจของบ้าน',
+    title: 'สมุดสูตรในลิ้นชักของพ่อ',
+    body: '“ลูกอย่าเพิ่งท้อนะ พ่อยังต้องทำกายภาพอีกนาน แม่เก็บสมุดสูตรส้มตำกับไก่ย่างของพ่อไว้ในลิ้นชักให้แล้ว อาหารรสมือบ้านเราลูกค้ายังถามถึงกันอยู่เลย”',
+    audioUrl: './audio/story/scene_2_mom.mp3',
+  },
+  {
+    chapter: 'บทที่ ๓ · หน้าร้านไม้ไผ่',
+    speakerId: 'kid',
+    speakerName: 'น้องข้าว',
+    speakerRole: 'เด็ก · น้องเล็กช่วยงานร้าน',
+    title: 'แรงเชียร์จากคนตัวเล็ก',
+    body: '“พี่! เดี๋ยวข้าวช่วยเช็ดโต๊ะกับต้อนรับลูกค้าเองนะ ถ้าพี่เปิดร้านครัวอีสานต่อ ข้าวเชื่อว่าลูกค้าต้องกลับมาเต็มร้านแน่ๆ สู้ๆ นะพี่!”',
+    audioUrl: './audio/story/scene_3_kid.mp3',
+  },
+  {
+    chapter: 'บทที่ ๔ · เตียงพักฟื้น',
+    speakerId: 'dad',
+    speakerName: 'พ่อสมบูรณ์',
+    speakerRole: 'คนแก่ · ถ่ายทอดเคล็ดลับ',
+    title: 'หัวใจของรสชาติอีสานแท้',
+    body: '“จำไว้นะลูก ทำส้มตำอย่าลืมใจเย็น ตำให้เข้าเนื้อ เก็บเงินค่อยๆ ฝึกสูตรลับในสมุดของพ่อ แล้วแวะตลาดสดเลือกของดีๆ มาทำขาย ร้านนี้จะเป็นของลูกแล้วนะ”',
+    audioUrl: './audio/story/scene_4_dad.mp3',
+  },
+  {
+    chapter: 'บทที่ ๕ · เช้าวันเปิดร้าน',
+    speakerId: 'protagonist',
+    speakerName: 'ต้น (ตัวคุณ)',
+    speakerRole: 'ผู้ชาย · ทายาทครัวอีสาน',
+    title: 'คำสัญญาหน้าครกดินเผา',
+    body: '“ครับพ่อ ไม่ต้องห่วงนะ ผมจะดูแลครัวอีสานร้านนี้ให้ดีที่สุด จะขยันทำอาหารให้อร่อย แล้วปลดหนี้ค่ารักษาทั้งหมดให้บ้านเราเอง!”',
+    audioUrl: './audio/story/scene_5_protagonist.mp3',
+  },
+];
+
+export const INITIAL_UPGRADES: UpgradeDef[] = [
+  {
+    id: 'tables',
+    nameTh: 'ขยายโต๊ะไม้รับลูกค้า',
+    descTh: 'เพิ่มโต๊ะนั่งพร้อมผ้าขาวม้า (สูงสุด 4 โต๊ะ)',
+    cost: 160,
+    level: 0,
+    maxLevel: 2,
+    category: 'shop',
+    icon: 'table',
+  },
+  {
+    id: 'table_craft',
+    nameTh: 'อัพเกรดโต๊ะไม้สัก & เบาะรองนั่ง',
+    descTh: 'โต๊ะนั่งสบายขึ้น เพิ่มราคาทุกจาน +12% และชะลอความหงุดหงิด -8% ต่อระดับ',
+    cost: 170,
+    level: 0,
+    maxLevel: 3,
+    category: 'shop',
+    icon: 'cushion',
+  },
+  {
+    id: 'water_cooler',
+    nameTh: 'กระติกน้ำเย็น & แก้วน้ำแข็งบริการตัวเอง',
+    descTh: 'ลูกค้าตักน้ำเย็นดื่มระหว่างรอ ช่วยให้เวลารอของลูกค้าลดช้าลง -16% ต่อระดับ',
+    cost: 135,
+    level: 0,
+    maxLevel: 3,
+    category: 'shop',
+    icon: 'cooler',
+  },
+  {
+    id: 'fan_breeze',
+    nameTh: 'พัดลมตั้งพื้น & ม่านไม้ไผ่กันแดด',
+    descTh: 'หน้าร้านเย็นสบาย ลดอัตราความอดทนลดลงอีก -12% และเรียกลูกค้าไวขึ้น',
+    cost: 155,
+    level: 0,
+    maxLevel: 3,
+    category: 'decor',
+    icon: 'fan',
+  },
+  {
+    id: 'mortar_stone',
+    nameTh: 'ครกหินอ่างศิลา & สากไม้ชิงชัน',
+    descTh: 'ตำไวขึ้นและเพิ่มมูลค่าส้มตำ/ลาบ +20% ต่อระดับ',
+    cost: 190,
+    level: 0,
+    maxLevel: 3,
+    category: 'equipment',
+    icon: 'mortar',
+  },
+  {
+    id: 'grill_pro',
+    nameTh: 'ขยายเตาถ่านและตะแกรงคู่',
+    descTh: 'ปิ้งได้หลายไม้พร้อมกัน ย่างสุกไวขึ้น +30% ต่อระดับ',
+    cost: 180,
+    level: 0,
+    maxLevel: 2,
+    category: 'equipment',
+    icon: 'grill',
+  },
+  {
+    id: 'steamer_pro',
+    nameTh: 'หวดนึ่งไม้ไผ่ & หม้อดินต้มแซ่บคู่',
+    descTh: 'ข้าวเหนียวหอมนุ่มและซุปร้อนถึงใจ เพิ่มราคาข้าวเหนียว/ต้มแซ่บ +18% ต่อระดับ',
+    cost: 165,
+    level: 0,
+    maxLevel: 3,
+    category: 'equipment',
+    icon: 'steamer',
+  },
+  {
+    id: 'prep_station',
+    nameTh: 'ตู้กระจกโชว์วัตถุดิบ & โต๊ะเตรียมของ',
+    descTh: 'จัดเตรียมของสะอาดเป็นระเบียบ เพิ่มราคาทุกเมนู +10% ต่อระดับ',
+    cost: 210,
+    level: 0,
+    maxLevel: 3,
+    category: 'equipment',
+    icon: 'prep',
+  },
+  {
+    id: 'lanterns',
+    nameTh: 'ไฟราวเอดิสัน & พันธุ์ไม้สวน',
+    descTh: 'เพิ่มบรรยากาศอบอุ่น ลูกค้าใจเย็นขึ้นและทิปสูงขึ้น +10% ต่อระดับ',
+    cost: 150,
+    level: 0,
+    maxLevel: 3,
+    category: 'decor',
+    icon: 'lantern',
+  },
+  {
+    id: 'signage',
+    nameTh: 'ป้ายไม้สักแกะสลัก & สูตรต้นตำรับ',
+    descTh: 'ดึงดูดลูกค้าเข้าร้านถี่ขึ้นและเพิ่มราคาทุกเมนู +14% ต่อระดับ',
+    cost: 240,
+    level: 0,
+    maxLevel: 3,
+    category: 'decor',
+    icon: 'sign',
+  },
+];
+
+export const INITIAL_SHOP_ITEMS: ShopItemDef[] = [
+  // Supermarket ("มาร์เก็ตอีสาน")
+  {
+    id: 'sm_sauce_pack',
+    venue: 'supermarket',
+    nameTh: 'น้ำปลาแท้ & น้ำตาลปี๊บพรีเมียม',
+    descTh: 'เพิ่มมูลค่าอาหารทุกจาน +12% ถาวร (ซื้อซ้ำได้สูงสุด 3 ครั้ง)',
+    cost: 140,
+    purchasedCount: 0,
+    maxPurchases: 3,
+    kind: 'quality_boost',
+  },
+  {
+    id: 'sm_oil_rice',
+    venue: 'supermarket',
+    nameTh: 'ข้าวเหนียวเขี้ยวงูคัดพิเศษ',
+    descTh: 'ลูกค้าชื่นชอบข้าวเหนียวและให้ทิปเพิ่ม +10%',
+    cost: 110,
+    purchasedCount: 0,
+    maxPurchases: 3,
+    kind: 'tip_boost',
+  },
+  {
+    id: 'sm_packaging',
+    venue: 'supermarket',
+    nameTh: 'แพ็กเกจถาดเสิร์ฟ & ป้ายร้านใหม่',
+    descTh: 'ดึงดูดลูกค้าเข้าร้านและเพิ่มราคาเมนู',
+    cost: 220,
+    purchasedCount: 0,
+    maxPurchases: 1,
+    kind: 'upgrade_ref',
+    upgradeRef: 'signage',
+  },
+  // Electronics & Kitchenware ("ไทยโฮม & เทค")
+  {
+    id: 'el_mortar',
+    venue: 'electronics',
+    nameTh: 'ครกหินอ่างศิลาแท้ & สากชิงชัน',
+    descTh: 'ตำส้มตำไวขึ้นและเพิ่มมูลค่าส้มตำ',
+    cost: 190,
+    purchasedCount: 0,
+    maxPurchases: 3,
+    kind: 'upgrade_ref',
+    upgradeRef: 'mortar_stone',
+  },
+  {
+    id: 'el_grill',
+    venue: 'electronics',
+    nameTh: 'เตาถ่านสเตนเลส & พัดลมไฟฟ้า',
+    descTh: 'ขยายช่องปิ้งไก่ย่างและย่างสุกไวขึ้น',
+    cost: 180,
+    purchasedCount: 0,
+    maxPurchases: 2,
+    kind: 'upgrade_ref',
+    upgradeRef: 'grill_pro',
+  },
+  {
+    id: 'el_lights',
+    venue: 'electronics',
+    nameTh: 'ชุดไฟราวเอดิสัน LED วอร์มไวท์',
+    descTh: 'ประดับร้านสว่างอบอุ่น ลูกค้าใจเย็นขึ้นและทิปสูงขึ้น',
+    cost: 150,
+    purchasedCount: 0,
+    maxPurchases: 3,
+    kind: 'upgrade_ref',
+    upgradeRef: 'lanterns',
+  },
+  // Local Market ("ตลาดสดใหญ่อีสาน") — ครบทุกแผง!
+  {
+    id: 'mk_pork',
+    venue: 'market',
+    nameTh: 'ร้านหมูสด · สันคอหมูคัดเกรด',
+    descTh: 'ปลดล็อกเมนูใหม่ "คอหมูย่างเตาถ่าน" (฿105)',
+    cost: 150,
+    purchasedCount: 0,
+    maxPurchases: 1,
+    kind: 'unlock_dish',
+    unlockDish: 'kho_mu_yang',
+  },
+  {
+    id: 'mk_beef',
+    venue: 'market',
+    nameTh: 'ร้านเนื้อสด · เนื้อติดมันเสือร้องไห้',
+    descTh: 'ปลดล็อกเมนูพรีเมียม "เสือร้องไห้" (฿125)',
+    cost: 210,
+    purchasedCount: 0,
+    maxPurchases: 1,
+    kind: 'unlock_dish',
+    unlockDish: 'sua_rong_hai',
+  },
+  {
+    id: 'mk_meatball',
+    venue: 'market',
+    nameTh: 'ร้านลูกชิ้น · ลูกชิ้นหมู-เนื้อเสียบไม้',
+    descTh: 'ปลดล็อกเมนูขายไว "ลูกชิ้นปิ้งเสียบไม้" (฿55)',
+    cost: 95,
+    purchasedCount: 0,
+    maxPurchases: 1,
+    kind: 'unlock_dish',
+    unlockDish: 'luk_chin',
+  },
+  {
+    id: 'mk_seafood',
+    venue: 'market',
+    nameTh: 'ร้านอาหารทะเล · กุ้ง-ปูม้าสดคัดไซส์',
+    descTh: 'เพิ่มมูลค่าอาหารทุกจาน +14%',
+    cost: 165,
+    purchasedCount: 0,
+    maxPurchases: 3,
+    kind: 'quality_boost',
+  },
+  {
+    id: 'mk_papaya',
+    venue: 'market',
+    nameTh: 'ร้านผักสด · มะละกอ & พริกสวนสด',
+    descTh: 'คุณภาพวัตถุดิบสดขึ้น เพิ่มราคา +10% และทิป +8%',
+    cost: 95,
+    purchasedCount: 0,
+    maxPurchases: 4,
+    kind: 'quality_boost',
+  },
+];
+
+export const INITIAL_STAFF: StaffDef[] = [
+  {
+    id: 'kaew',
+    nameTh: 'น้องแก้ว',
+    roleTh: 'พนักงานเสิร์ฟ',
+    descTh: 'ช่วยเดินเก็บจานเปล่าและรับส่งข้าวเหนียว/ไก่ย่างเสิร์ฟให้โต๊ะที่รอ',
+    hireCost: 220,
+    wagePerDay: 45,
+    hired: false,
+    shirtColor: '#4c6d5c',
+    accentColor: '#d9a452',
+  },
+  {
+    id: 'somchai',
+    nameTh: 'ลุงสมชาย',
+    roleTh: 'มือปิ้งย่างเตาถ่าน',
+    descTh: 'คอยเฝ้าเตาถ่าน ลงไก่ย่างและพลิกให้สุกหอมพอดีไม่ไหม้',
+    hireCost: 260,
+    wagePerDay: 55,
+    hired: false,
+    shirtColor: '#6f4030',
+    accentColor: '#e8d7bc',
+  },
+  {
+    id: 'bua',
+    nameTh: 'ป้าบัว',
+    roleTh: 'ผู้ช่วยเตรียมวัตถุดิบ',
+    descTh: 'สับมะละกอและจัดจานคล่องตัว ตำส้มตำเสร็จเร็วขึ้นและได้ทิปเพิ่ม +25%',
+    hireCost: 300,
+    wagePerDay: 60,
+    hired: false,
+    shirtColor: '#3f4f6b',
+    accentColor: '#c95633',
+  },
+];
