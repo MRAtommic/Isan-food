@@ -280,6 +280,7 @@ export interface GameSnapshot {
   servedToday: number;
   orders: OrderSnapshot[];
   carried: CarriedDish[];
+  heldDishes: CarriedDish[];
   mortar: MortarState;
   grillSlots: GrillSlotState[];
   upgrades: UpgradeDef[];
@@ -311,7 +312,7 @@ export interface GameSnapshot {
   activeObjective: ActiveObjective;
   completedQuests: string[];
   activeDialogue: ActiveDialogue | null;
-  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'garden';
+  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'garden' | 'hold' | 'trash';
   nearTableIndex: number;
   daySummary: DaySummary | null;
   toast: ToastNotice | null;

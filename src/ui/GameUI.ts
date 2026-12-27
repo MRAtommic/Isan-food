@@ -333,6 +333,7 @@ export class GameUI {
         ? snap.orders.length
         : snap.orders.map((o) => `${o.id}:${o.dishId}:${o.extraDishId ?? ''}:${Math.round(o.patience * 12)}`),
       snap.carried.map((c) => c.dishId),
+      snap.heldDishes.map((c) => c.dishId),
       snap.mortar.ingredientsAdded.join(','),
       Math.round(snap.mortar.pounds * 10),
       snap.mortar.readyToPlate,
@@ -633,9 +634,16 @@ export class GameUI {
           .map((i) => {
             const item = snap.carried[i];
             return item
-              ? `<div class="tray-slot filled">${iconSvg(item.dishId, 14)}<span class="hide-sm">${RECIPES[item.dishId].shortTh}</span></div>`
+              ? `<button class="tray-slot filled" data-action="discard-tray" data-index="${i}" title="คลิกเพื่อทิ้ง ${RECIPES[item.dishId].nameTh} (หรือกด X)">${iconSvg(item.dishId, 14)}<span class="hide-sm">${RECIPES[item.dishId].shortTh}</span><span class="slot-remove" aria-hidden="true">${iconSvg('close', 10)}</span></button>`
               : `<div class="tray-slot"><span class="empty-dot"></span></div>`;
           })
+          .join('');
+
+        const heldChips = snap.heldDishes
+          .map(
+            (item, i) =>
+              `<button class="held-chip" data-action="retrieve-held" data-index="${i}" title="คลิกเพื่อหยิบ ${RECIPES[item.dishId].nameTh} กลับมาถือ">${iconSvg(item.dishId, 13)}<span>${RECIPES[item.dishId].shortTh}</span></button>`
+          )
           .join('');
 
         let contextLabel = '';
@@ -657,6 +665,12 @@ export class GameUI {
         } else if (snap.nearStation === 'steamer') {
           contextLabel = 'ข้าวเหนียว';
           contextIcon = 'steamer';
+        } else if (snap.nearStation === 'hold') {
+          contextLabel = snap.carried.length > 0 && snap.heldDishes.length < 3 ? 'วางพักจาน' : 'หยิบจานพัก';
+          contextIcon = 'shelf';
+        } else if (snap.nearStation === 'trash') {
+          contextLabel = 'ทิ้งลงถังขยะ';
+          contextIcon = 'trash';
         } else if (snap.nearStation === 'radio') {
           contextLabel = snap.radioOn ? 'ปิดวิทยุ' : 'เปิดวิทยุอีสาน';
           contextIcon = 'radio';
@@ -671,14 +685,29 @@ export class GameUI {
         // Desktop bottom bar
         parts.push(`
           <div class="hud-bottom desktop-only">
-            <div class="tray-panel">
-              <div class="tray-title">${iconSvg('tray', 15)}<span>ถาดเสิร์ฟ</span></div>
-              <div class="tray-slots">${slots}</div>
+            <div class="tray-stack">
+              ${
+                snap.heldDishes.length > 0
+                  ? `<div class="held-bar"><span class="held-label">${iconSvg('shelf', 13)}<span>พักไว้บนเคาน์เตอร์</span></span><div class="held-chips">${heldChips}</div></div>`
+                  : ''
+              }
+              <div class="tray-panel">
+                <div class="tray-title">${iconSvg('tray', 15)}<span>ถาดเสิร์ฟ</span></div>
+                <div class="tray-slots">${slots}</div>
+                ${
+                  snap.carried.length > 0
+                    ? `<div class="tray-tools">
+                        <button class="tray-tool-btn" data-action="park-dish" title="วางพักจานไว้บนเคาน์เตอร์ (สูงสุด 3 จาน)">${iconSvg('shelf', 13)}<span>พักจาน</span></button>
+                        <button class="tray-tool-btn danger" data-action="clear-tray" title="เทอาหารในถาดทิ้งทั้งหมด (หรือกด X ทิ้งทีละจาน)">${iconSvg('trash', 13)}<span>ทิ้งหมด</span></button>
+                      </div>`
+                    : ''
+                }
+              </div>
             </div>
             ${
               contextLabel
                 ? `<button class="context-hint context-btn" data-action="context-act"><span class="key-cap">E</span><span>${contextLabel}</span></button>`
-                : `<div class="context-hint quiet"><span>คลิกครก เตาย่าง โต๊ะ หรือเดินข้ามทางม้าลายไปช้อปปิ้ง</span></div>`
+                : `<div class="context-hint quiet"><span>คลิกจานในถาดเพื่อทิ้ง · กดพักจานวางบนเคาน์เตอร์ได้</span></div>`
             }
             <div class="hud-group">
               <button class="hud-btn" data-action="cam-mortar">${iconSvg('mortar', 15)}<span>ครก</span></button>
@@ -697,7 +726,20 @@ export class GameUI {
         if (snap.activeDrawer === 'none') {
           parts.push(`
             <div class="mobile-actions mobile-only">
-              ${snap.carried.length > 0 ? `<div class="mobile-tray-dots">${slots}</div>` : ''}
+              ${
+                snap.heldDishes.length > 0 && snap.carried.length < 3
+                  ? `<button class="mobile-tray-pill warm" data-action="retrieve-held" data-index="0">${iconSvg('shelf', 13)}<span>หยิบจานพัก (${snap.heldDishes.length})</span></button>`
+                  : ''
+              }
+              ${
+                snap.carried.length > 0
+                  ? `<div class="mobile-tray-bar">
+                      <button class="mobile-tray-pill" data-action="park-dish">${iconSvg('shelf', 13)}<span>พักจาน</span></button>
+                      <button class="mobile-tray-pill danger" data-action="clear-tray">${iconSvg('trash', 13)}<span>ทิ้งหมด</span></button>
+                    </div>
+                    <div class="mobile-tray-dots">${slots}</div>`
+                  : ''
+              }
               ${
                 contextLabel
                   ? `<button class="fab-primary" data-action="context-act">${iconSvg(contextIcon, 20)}<span>${contextLabel}</span></button>`
@@ -1256,6 +1298,18 @@ export class GameUI {
             break;
           case 'pick-rice':
             this.engine.pickupStickyRice();
+            break;
+          case 'discard-tray':
+            this.engine.discardCarriedSlot(Number(el.dataset.index ?? 0));
+            break;
+          case 'clear-tray':
+            this.engine.clearTray();
+            break;
+          case 'park-dish':
+            this.engine.parkCarriedDish();
+            break;
+          case 'retrieve-held':
+            this.engine.retrieveHeldDish(el.dataset.index !== undefined ? Number(el.dataset.index) : undefined);
             break;
           case 'add-ing':
             this.engine.addIngredient(id as any);

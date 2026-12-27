@@ -88,6 +88,10 @@ export function iconSvg(name: string, size = 18): string {
       return `<svg ${attrs}><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>`;
     case 'install':
       return `<svg ${attrs}><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>`;
+    case 'trash':
+      return `<svg ${attrs}><path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7 7.5 19.5a2 2 0 0 0 2 1.8h5a2 2 0 0 0 2-1.8L17.5 7"/><path d="M10 11v6M14 11v6"/></svg>`;
+    case 'shelf':
+      return `<svg ${attrs}><path d="M3 15h18"/><path d="M5 15v4M19 15v4"/><path d="M6.5 15a5.5 5.5 0 0 1 11 0"/><path d="M12 7v2.5"/></svg>`;
     default:
       return `<svg ${attrs}><circle cx="12" cy="12" r="6"/></svg>`;
   }

@@ -25,6 +25,8 @@ export const MORTAR_POS = new THREE.Vector3(0, COUNTER_TOP_Y, -2.12);
 export const GRILL_POS = new THREE.Vector3(-2.35, COUNTER_TOP_Y, -2.12);
 export const STEAMER_POS = new THREE.Vector3(2.35, COUNTER_TOP_Y, -2.12);
 export const RADIO_POS = new THREE.Vector3(1.38, COUNTER_TOP_Y, -2.26);
+export const HOLD_POS = new THREE.Vector3(-1.35, COUNTER_TOP_Y, -2.14);
+export const TRASH_POS = new THREE.Vector3(3.72, DECK_Y, -1.96);
 export const GARDEN_POS = new THREE.Vector3(-6.45, 0.0, 1.35);
 
 export const TABLE_POSITIONS: THREE.Vector3[] = [
@@ -41,6 +43,8 @@ export const STATION_STAND_POS = {
   grill: new THREE.Vector3(-2.35, DECK_Y, -1.08),
   steamer: new THREE.Vector3(2.35, DECK_Y, -1.08),
   radio: new THREE.Vector3(1.38, DECK_Y, -1.08),
+  hold: new THREE.Vector3(-1.35, DECK_Y, -1.08),
+  trash: new THREE.Vector3(3.38, DECK_Y, -1.08),
   garden: new THREE.Vector3(-5.65, 0.0, 1.35),
 };
 
@@ -129,9 +133,10 @@ export class IsanWorld {
   readonly floorMesh: THREE.Mesh;
   readonly town: TownDistrict;
   readonly tableVisuals: TableVisual[] = [];
-  readonly stationHitboxes: { kind: 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden'; mesh: THREE.Object3D }[] = [];
+  readonly stationHitboxes: { kind: 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden' | 'hold' | 'trash'; mesh: THREE.Object3D }[] = [];
   readonly ingredientBowls: Map<IngredientId, { group: THREE.Group; basePos: THREE.Vector3; highlight: THREE.Mesh }> = new Map();
   readonly skewerVisuals: SkewerVisual[] = [];
+  readonly heldDishSlots: THREE.Group[] = [];
   readonly mortarHitbox: THREE.Object3D;
 
   // Animated hero parts
@@ -879,6 +884,67 @@ export class IsanWorld {
       strip.castShadow = true;
       this.scene.add(strip);
     }
+
+    // Countertop Wooden Resting Pass Tray (ที่พักจาน 3 ช่อง วางพักอาหารไว้เสิร์ฟทีหลังได้)
+    const holdGroup = new THREE.Group();
+    holdGroup.position.copy(HOLD_POS);
+    const trayWoodMat = new THREE.MeshStandardMaterial({ color: '#5c3c22', roughness: 0.56 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: '#c89b52', roughness: 0.35, metalness: 0.78 });
+    const passBoard = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.026, 0.36), trayWoodMat);
+    passBoard.position.y = 0.013;
+    passBoard.castShadow = true;
+    passBoard.receiveShadow = true;
+    holdGroup.add(passBoard);
+    for (const rz of [-0.17, 0.17]) {
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.036, 0.02), brassMat);
+      rim.position.set(0, 0.022, rz);
+      holdGroup.add(rim);
+    }
+    for (const rx of [-0.38, 0.38]) {
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.036, 0.36), brassMat);
+      rim.position.set(rx, 0.022, 0);
+      holdGroup.add(rim);
+    }
+    for (let i = 0; i < 3; i++) {
+      const slot = new THREE.Group();
+      slot.position.set((i - 1) * 0.23, 0.026, 0);
+      holdGroup.add(slot);
+      this.heldDishSlots.push(slot);
+    }
+    this.scene.add(holdGroup);
+
+    // 3D Kitchen Trash Bin (ถังขยะสแตนเลสขอบไม้ไผ่ข้างเคาน์เตอร์ สำหรับทิ้งอาหารที่ทำผิด)
+    const trashGroup = new THREE.Group();
+    trashGroup.position.copy(TRASH_POS);
+    const binBodyMat = new THREE.MeshStandardMaterial({ color: '#3b4248', roughness: 0.48, metalness: 0.42 });
+    const binRimMat = new THREE.MeshStandardMaterial({ color: '#9a7b4f', roughness: 0.58, metalness: 0.25 });
+    const binInnerMat = new THREE.MeshStandardMaterial({ color: '#181a1c', roughness: 0.92 });
+    const binBody = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.165, 0.56, 20), binBodyMat);
+    binBody.position.y = 0.28;
+    binBody.castShadow = true;
+    binBody.receiveShadow = true;
+    trashGroup.add(binBody);
+    const binRim = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.018, 10, 24), binRimMat);
+    binRim.rotation.x = Math.PI / 2;
+    binRim.position.y = 0.56;
+    trashGroup.add(binRim);
+    const binInner = new THREE.Mesh(new THREE.CircleGeometry(0.19, 18), binInnerMat);
+    binInner.rotation.x = -Math.PI / 2;
+    binInner.position.y = 0.552;
+    trashGroup.add(binInner);
+    const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 0.07), binRimMat);
+    pedal.position.set(0, 0.03, 0.19);
+    trashGroup.add(pedal);
+    this.scene.add(trashGroup);
+  }
+
+  syncHeldDishesVisual(held: { dishId: DishId }[]): void {
+    this.heldDishSlots.forEach((slot, i) => {
+      while (slot.children.length > 0) slot.remove(slot.children[0]);
+      if (held[i]) {
+        slot.add(this.createDishMesh(held[i].dishId));
+      }
+    });
   }
 
   private setupMortarStation(gltfRoot: THREE.Group): void {
@@ -1496,7 +1562,11 @@ export class IsanWorld {
   }
 
   private buildStationHitboxes(): THREE.Object3D {
-    const mk = (kind: 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden', pos: THREE.Vector3, size: [number, number, number]) => {
+    const mk = (
+      kind: 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden' | 'hold' | 'trash',
+      pos: THREE.Vector3,
+      size: [number, number, number]
+    ) => {
       const m = new THREE.Mesh(
         new THREE.BoxGeometry(...size),
         new THREE.MeshBasicMaterial({ visible: false })
@@ -1511,6 +1581,8 @@ export class IsanWorld {
     mk('grill', GRILL_POS, [0.95, 0.72, 0.85]);
     mk('steamer', STEAMER_POS, [0.95, 0.72, 0.85]);
     mk('radio', RADIO_POS, [0.52, 0.48, 0.42]);
+    mk('hold', HOLD_POS, [0.82, 0.45, 0.48]);
+    mk('trash', TRASH_POS, [0.52, 0.68, 0.52]);
     mk('garden', GARDEN_POS, [2.2, 0.95, 1.5]);
     return mortarHit;
   }

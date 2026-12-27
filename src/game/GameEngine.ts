@@ -6,12 +6,14 @@ import {
   DECK_Y,
   GARDEN_POS,
   GRILL_POS,
+  HOLD_POS,
   IsanWorld,
   MORTAR_POS,
   RADIO_POS,
   STATION_STAND_POS,
   STEAMER_POS,
   TABLE_POSITIONS,
+  TRASH_POS,
 } from '../scene/IsanWorld';
 import { resolveWorldCollisions, VENUE_NAMES, VENUE_POSITIONS } from '../scene/TownDistrict';
 import {
@@ -119,6 +121,7 @@ export class GameEngine {
   private spawnTimer = 2.0;
 
   private carried: CarriedDish[] = [];
+  private heldDishes: CarriedDish[] = [];
   private mortar: MortarState = {
     ingredientsAdded: [],
     pounds: 0,
@@ -702,6 +705,8 @@ export class GameEngine {
     this.weather = rainy ? 'rain' : 'clear';
     this.world.setRainWeather(rainy);
     this.sound.setRainActive(rainy);
+    this.heldDishes = [];
+    this.world.syncHeldDishesVisual(this.heldDishes);
     this.clearAllTables();
     this.sound.playUpgrade();
     this.showToast(
@@ -796,6 +801,10 @@ export class GameEngine {
       this.toggleRadio();
     } else if (this.nearStation === 'garden') {
       this.harvestGarden();
+    } else if (this.nearStation === 'hold') {
+      this.interactHoldShelf();
+    } else if (this.nearStation === 'trash') {
+      this.discardUnwantedOrLast();
     } else if (this.nearStation === 'table' && this.nearTableIndex >= 0) {
       this.interactTable(this.nearTableIndex);
     }
@@ -1007,7 +1016,7 @@ export class GameEngine {
     }
     if (this.carried.length >= 3) {
       this.sound.playError();
-      this.showToast('ถาดเสิร์ฟเต็มแล้ว (สูงสุด 3 จาน) นำไปเสิร์ฟก่อน', 'terracotta');
+      this.showToast('ถาดเสิร์ฟเต็ม (3/3) — กดที่จานในถาดเพื่อทิ้ง หรือกด "พักจาน" วางบนเคาน์เตอร์', 'terracotta');
       return;
     }
     const sweetBonus = this.mortar.sweetHits * 0.08;
@@ -1047,7 +1056,7 @@ export class GameEngine {
     } else if (slot.state === 'perfect') {
       if (this.carried.length >= 3) {
         this.sound.playError();
-        this.showToast('ถาดเสิร์ฟเต็มแล้ว นำไปเสิร์ฟก่อน', 'terracotta');
+        this.showToast('ถาดเสิร์ฟเต็ม (3/3) — กดที่จานในถาดเพื่อทิ้ง หรือกด "พักจาน" วางบนเคาน์เตอร์', 'terracotta');
         return;
       }
       this.carried.push({ dishId: slot.dishId, quality: 1.15 });
@@ -1081,7 +1090,7 @@ export class GameEngine {
     }
     if (this.carried.length >= 3) {
       this.sound.playError();
-      this.showToast('ถาดเสิร์ฟเต็มแล้ว นำไปเสิร์ฟก่อน', 'terracotta');
+      this.showToast('ถาดเสิร์ฟเต็ม (3/3) — กดที่จานในถาดเพื่อทิ้ง หรือกด "พักจาน" วางบนเคาน์เตอร์', 'terracotta');
       return;
     }
     this.carried.push({ dishId, quality: dishId === 'tom_saep' ? 1.15 : 1.0 });
@@ -1312,6 +1321,129 @@ export class GameEngine {
     });
   }
 
+  /** Find the carried index least needed by waiting tables (for smart discard / parking) */
+  private pickUnneededCarriedIndex(): number {
+    if (this.carried.length === 0) return -1;
+    const needed = new Set<DishId>();
+    for (const t of this.tables) {
+      if (t.status === 'waiting' && t.order) {
+        needed.add(t.order.dishId);
+        if (t.order.extraDishId) needed.add(t.order.extraDishId);
+      }
+    }
+    for (let i = this.carried.length - 1; i >= 0; i--) {
+      if (!needed.has(this.carried[i].dishId)) return i;
+    }
+    return this.carried.length - 1;
+  }
+
+  discardCarriedSlot(index: number): void {
+    this.sound.unlock();
+    if (this.phase !== 'playing') return;
+    if (index < 0 || index >= this.carried.length) return;
+    const [removed] = this.carried.splice(index, 1);
+    this.syncChefTrayVisual();
+    this.sound.playIngredientDrop();
+    this.spawnPop(this.world.chef.pos.clone().add(new THREE.Vector3(0, 1.55, 0)), `ทิ้ง${RECIPES[removed.dishId].shortTh}`, true);
+    this.showToast(`ทิ้ง "${RECIPES[removed.dishId].nameTh}" ออกจากถาดแล้ว`, 'gold');
+    this.emit();
+  }
+
+  discardUnwantedOrLast(): void {
+    if (this.carried.length === 0) {
+      this.showToast('ถาดเสิร์ฟว่างอยู่แล้ว ไม่มีจานให้ทิ้ง', 'gold');
+      return;
+    }
+    const idx = this.pickUnneededCarriedIndex();
+    this.discardCarriedSlot(idx);
+  }
+
+  clearTray(): void {
+    this.sound.unlock();
+    if (this.phase !== 'playing') return;
+    if (this.carried.length === 0) {
+      this.showToast('ถาดเสิร์ฟว่างอยู่แล้ว', 'gold');
+      return;
+    }
+    const count = this.carried.length;
+    this.carried = [];
+    this.syncChefTrayVisual();
+    this.sound.playIngredientDrop();
+    this.spawnPop(TRASH_POS.clone().add(new THREE.Vector3(0, 0.85, 0)), `เททิ้ง ${count} จาน`, true);
+    this.showToast(`เทอาหารในถาดทิ้งทั้งหมด ${count} จานแล้ว`, 'gold');
+    this.emit();
+  }
+
+  parkCarriedDish(index?: number): void {
+    this.sound.unlock();
+    if (this.phase !== 'playing') return;
+    if (this.carried.length === 0) {
+      this.showToast('ยังไม่มีจานในถาดให้วางพัก', 'gold');
+      return;
+    }
+    if (this.heldDishes.length >= 3) {
+      this.sound.playError();
+      this.showToast('ที่พักจานบนเคาน์เตอร์เต็มแล้ว (3/3) — กดที่จานพักเพื่อหยิบหรือทิ้งจานในถาด', 'terracotta');
+      return;
+    }
+    const idx = typeof index === 'number' && index >= 0 && index < this.carried.length ? index : this.pickUnneededCarriedIndex();
+    const [dish] = this.carried.splice(idx, 1);
+    this.heldDishes.push(dish);
+    this.syncChefTrayVisual();
+    this.world.syncHeldDishesVisual(this.heldDishes);
+    this.sound.playPlate();
+    this.spawnPop(HOLD_POS.clone().add(new THREE.Vector3(0, 0.42, 0)), `พัก${RECIPES[dish.dishId].shortTh}`);
+    this.showToast(`วางพัก "${RECIPES[dish.dishId].nameTh}" ไว้บนเคาน์เตอร์แล้ว (หยิบมาเสิร์ฟทีหลังได้)`, 'green');
+    this.emit();
+  }
+
+  retrieveHeldDish(index?: number): void {
+    this.sound.unlock();
+    if (this.phase !== 'playing') return;
+    if (this.heldDishes.length === 0) {
+      this.showToast('ยังไม่มีจานวางพักไว้บนเคาน์เตอร์', 'gold');
+      return;
+    }
+    if (this.carried.length >= 3) {
+      this.sound.playError();
+      this.showToast('ถาดเสิร์ฟเต็ม (3/3) — เสิร์ฟหรือทิ้งจานในถาดก่อนหยิบจานพัก', 'terracotta');
+      return;
+    }
+    let idx = typeof index === 'number' && index >= 0 && index < this.heldDishes.length ? index : -1;
+    if (idx === -1) {
+      // Prefer retrieving a dish that matches a currently waiting order!
+      const needed = new Set<DishId>();
+      for (const t of this.tables) {
+        if (t.status === 'waiting' && t.order) {
+          needed.add(t.order.dishId);
+          if (t.order.extraDishId) needed.add(t.order.extraDishId);
+        }
+      }
+      idx = this.heldDishes.findIndex((d) => needed.has(d.dishId));
+      if (idx === -1) idx = 0;
+    }
+    const [dish] = this.heldDishes.splice(idx, 1);
+    this.carried.push(dish);
+    this.syncChefTrayVisual();
+    this.world.syncHeldDishesVisual(this.heldDishes);
+    this.sound.playPlate();
+    this.spawnPop(HOLD_POS.clone().add(new THREE.Vector3(0, 0.42, 0)), `หยิบ${RECIPES[dish.dishId].shortTh}`);
+    this.showToast(`หยิบ "${RECIPES[dish.dishId].nameTh}" จากที่พักจานกลับมาถือแล้ว`, 'green');
+    this.emit();
+  }
+
+  interactHoldShelf(): void {
+    if (this.carried.length > 0 && this.heldDishes.length < 3) {
+      this.parkCarriedDish();
+    } else if (this.heldDishes.length > 0 && this.carried.length < 3) {
+      this.retrieveHeldDish();
+    } else if (this.heldDishes.length >= 3) {
+      this.showToast('ที่พักจานเต็มแล้ว (3/3) กดที่จานพักเพื่อหยิบคืน', 'terracotta');
+    } else {
+      this.showToast('ที่พักจานว่าง — ถืออาหารมาวางพักไว้บนเคาน์เตอร์ได้เลย', 'gold');
+    }
+  }
+
   private spawnCustomer(): void {
     const open = this.tables.filter((t) => t.status === 'empty' && t.index < this.unlockedTableCount());
     if (open.length === 0) return;
@@ -1504,7 +1636,7 @@ export class GameEngine {
       false
     );
     if (stHits.length > 0) {
-      const kind = stHits[0].object.userData.station as 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden';
+      const kind = stHits[0].object.userData.station as 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden' | 'hold' | 'trash';
       if (kind === 'radio') {
         this.toggleRadio();
         return;
@@ -1514,6 +1646,8 @@ export class GameEngine {
       this.pendingAction = () => {
         if (kind === 'steamer') this.pickupStickyRice();
         else if (kind === 'garden') this.harvestGarden();
+        else if (kind === 'hold') this.interactHoldShelf();
+        else if (kind === 'trash') this.discardUnwantedOrLast();
         else this.setCameraMode(kind);
       };
       return;
@@ -1582,6 +1716,11 @@ export class GameEngine {
 
     if (e.code === 'KeyR' && !e.repeat && this.cameraMode === 'overview') {
       this.nextRadioStation();
+      return;
+    }
+
+    if (e.code === 'KeyX' && !e.repeat && this.cameraMode === 'overview' && this.activeDrawer === 'none') {
+      this.discardUnwantedOrLast();
       return;
     }
 
@@ -1839,6 +1978,8 @@ export class GameEngine {
     if (p.distanceTo(STATION_STAND_POS.mortar) < 0.85) this.nearStation = 'mortar';
     else if (p.distanceTo(STATION_STAND_POS.grill) < 0.85) this.nearStation = 'grill';
     else if (p.distanceTo(STATION_STAND_POS.steamer) < 0.85) this.nearStation = 'steamer';
+    else if (p.distanceTo(STATION_STAND_POS.hold) < 0.88 && (this.carried.length > 0 || this.heldDishes.length > 0)) this.nearStation = 'hold';
+    else if (p.distanceTo(STATION_STAND_POS.trash) < 1.05 && this.carried.length > 0) this.nearStation = 'trash';
     else if (p.distanceTo(STATION_STAND_POS.radio) < 0.92) this.nearStation = 'radio';
     else if (p.distanceTo(GARDEN_POS) < 2.1 && this.gardenReady) this.nearStation = 'garden';
     else {
@@ -2004,6 +2145,7 @@ export class GameEngine {
       servedToday: this.servedToday,
       orders,
       carried: this.carried.map((c) => ({ ...c })),
+      heldDishes: this.heldDishes.map((c) => ({ ...c })),
       mortar: {
         ...this.mortar,
         ingredientsAdded: [...this.mortar.ingredientsAdded],
@@ -2062,6 +2204,16 @@ export class GameEngine {
         ['st_steamer', STEAMER_POS.clone().add(new THREE.Vector3(0, 0.62, 0.2)), 'ข้าวเหนียว'],
         ['st_radio', RADIO_POS.clone().add(new THREE.Vector3(0, 0.42, 0.1)), this.radioOn ? `วิทยุ ${RADIO_STATIONS[this.radioStation].freq}` : 'วิทยุ (ปิด)'],
       ];
+      if (this.carried.length > 0 || this.heldDishes.length > 0) {
+        stations.push([
+          'st_hold',
+          HOLD_POS.clone().add(new THREE.Vector3(0, 0.44, 0.15)),
+          this.heldDishes.length > 0 ? `ที่พักจาน (${this.heldDishes.length}/3)` : 'ที่พักจาน',
+        ]);
+      }
+      if (this.carried.length > 0) {
+        stations.push(['st_trash', TRASH_POS.clone().add(new THREE.Vector3(0, 0.78, 0.1)), 'ถังขยะ']);
+      }
       if (this.gardenReady) {
         stations.push(['st_garden', GARDEN_POS.clone().add(new THREE.Vector3(0, 1.0, 0)), 'สวนครัว (เก็บฟรี)']);
       }
