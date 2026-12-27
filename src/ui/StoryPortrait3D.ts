@@ -53,6 +53,35 @@ const SPEAKER_PROFILES: Record<StorySpeakerId, SpeakerAppearance> = {
     faceScale: [0.98, 1.02, 0.99],
     backdropGlow: '#d6ad72',
   },
+  pa_kham: {
+    skinColor: '#d1a078',
+    shirtColor: '#356b38',
+    hairColor: '#2c1f17',
+    hair: 'ngob',
+    hatColor: '#2d6134',
+    scarf: true,
+    faceScale: [0.97, 1.01, 0.98],
+    backdropGlow: '#6ba86b',
+  },
+  bang_khom: {
+    skinColor: '#c79268',
+    shirtColor: '#8c2822',
+    hairColor: '#171311',
+    hair: 'bandana',
+    mustache: true,
+    faceScale: [1.08, 0.96, 1.04],
+    backdropGlow: '#c95238',
+  },
+  hia_tong: {
+    skinColor: '#bf8a62',
+    shirtColor: '#25547a',
+    hairColor: '#1b1512',
+    hair: 'cap',
+    hatColor: '#1d4469',
+    mustache: true,
+    faceScale: [1.0, 1.02, 1.0],
+    backdropGlow: '#4d92cc',
+  },
 };
 
 interface FaceRigRefs {
@@ -96,6 +125,7 @@ export class StoryPortrait3D {
   private freqData: Uint8Array<ArrayBuffer> | null = null;
   private isPlayingAudio = false;
   private isMuted = false;
+  private synthTalkTimer = 0;
 
   private rafId = 0;
   private lastTs = 0;
@@ -173,11 +203,19 @@ export class StoryPortrait3D {
       this.buildBust(speaker);
     }
 
-    if (this.activeAudioUrl !== audioUrl) {
-      this.activeAudioUrl = audioUrl;
-      this.playVoice(audioUrl);
-    } else if (this.audioEl) {
-      this.audioEl.muted = muted;
+    if (audioUrl) {
+      if (this.activeAudioUrl !== audioUrl) {
+        this.activeAudioUrl = audioUrl;
+        this.synthTalkTimer = 0;
+        this.playVoice(audioUrl);
+      } else if (this.audioEl) {
+        this.audioEl.muted = muted;
+      }
+    } else {
+      // NPC dialogue without pre-recorded MP3: gentle natural lip animation for 3.2s
+      this.stopAudio();
+      this.activeAudioUrl = null;
+      this.synthTalkTimer = 3.2;
     }
 
     this.startLoop();
@@ -392,7 +430,7 @@ export class StoryPortrait3D {
     this.elapsed += dt;
     if (!this.refs) return;
 
-    // 1. Sample speech energy from real playing MP3 via Web Audio AnalyserNode
+    // 1. Sample speech energy from real playing MP3 OR gentle synthesized cadence for NPC text dialogue
     let targetOpen = 0;
     if (this.isPlayingAudio && this.analyser && this.freqData) {
       this.analyser.getByteFrequencyData(this.freqData);
@@ -406,6 +444,10 @@ export class StoryPortrait3D {
       // Slight syllable cadence ripple so sustained vowels feel articulate
       const cadence = 0.84 + 0.16 * Math.sin(this.elapsed * 26.0);
       targetOpen = Math.pow(norm, 0.85) * cadence;
+    } else if (this.synthTalkTimer > 0) {
+      this.synthTalkTimer = Math.max(0, this.synthTalkTimer - dt);
+      const env = Math.min(1, this.synthTalkTimer * 1.4);
+      targetOpen = Math.max(0, (Math.sin(this.elapsed * 13.5) * 0.42 + Math.sin(this.elapsed * 21.0) * 0.28 + 0.35) * 0.72 * env);
     }
 
     const lerpRate = targetOpen > this.mouthOpen ? 24 : 16;

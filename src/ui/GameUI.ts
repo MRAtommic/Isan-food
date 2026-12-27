@@ -1,6 +1,6 @@
 import { GameEngine, WorldLabelData } from '../game/GameEngine';
 import { iconSvg } from '../icons';
-import { GameSnapshot, INGREDIENTS, RECIPE_LEARN_BOOK, RECIPES, STORY_SCENES } from '../types';
+import { GameSnapshot, INGREDIENTS, RADIO_STATIONS, RECIPE_LEARN_BOOK, RECIPES, STORY_SCENES, TOWN_QUESTS } from '../types';
 import { StoryPortrait3D } from './StoryPortrait3D';
 
 export class GameUI {
@@ -173,12 +173,22 @@ export class GameUI {
     const showJoy = snap.phase === 'playing' && snap.cameraMode === 'overview' && snap.activeDrawer === 'none';
     this.joystickZone.classList.toggle('hidden', !showJoy);
 
+    // Live-update Mortar Rhythm Needle smoothly without rebuilding DOM!
+    if (snap.cameraMode === 'mortar') {
+      const needle = this.hudEl.querySelector<HTMLElement>('[data-role="rhythm-needle"]');
+      if (needle) {
+        needle.style.left = `${(snap.mortar.sweetSpotPos * 100).toFixed(1)}%`;
+      }
+    }
+
     const key = JSON.stringify([
       snap.ready,
       snap.phase,
       snap.storyStep,
       snap.debtPaid,
       snap.debtCleared,
+      snap.businessAct,
+      snap.expansionPaid,
       snap.cameraMode,
       snap.viewPerspective,
       snap.activeDrawer,
@@ -187,9 +197,22 @@ export class GameUI {
       snap.nearStation,
       snap.cash,
       snap.day,
+      snap.combo,
+      snap.feverMultiplier,
+      snap.radioOn,
+      snap.radioStation,
+      snap.weather,
+      snap.isRushHour,
+      snap.viralBoost,
+      snap.gardenReady,
+      snap.activeObjective.titleTh,
+      snap.completedQuests.join(','),
+      snap.activeDialogue?.speakerId ?? '',
+      snap.activeDialogue?.canDeliver ?? false,
+      snap.activeDialogue?.isCompleted ?? false,
       snap.timeOfDay > 0.62 ? 2 : snap.timeOfDay > 0.35 ? 1 : 0,
       snap.rating.toFixed(1),
-      snap.orders.map((o) => `${o.id}:${Math.round(o.patience * 12)}`),
+      snap.orders.map((o) => `${o.id}:${o.dishId}:${o.extraDishId ?? ''}:${Math.round(o.patience * 12)}`),
       snap.carried.map((c) => c.dishId),
       snap.mortar.ingredientsAdded.join(','),
       Math.round(snap.mortar.pounds * 10),
@@ -247,21 +270,30 @@ export class GameUI {
           </div>
         </div>
       `);
-    } else {
+    } else if (!snap.activeDialogue) {
       this.storyPortrait.stop();
     }
 
     if (snap.phase === 'playing') {
       const isNight = snap.timeOfDay > 0.62;
+      const stInfo = RADIO_STATIONS[snap.radioStation] ?? RADIO_STATIONS[0];
       const orderSlips = snap.orders
-        .slice(0, 5)
+        .slice(0, 6)
         .map((o) => {
           const pct = Math.max(0, Math.min(100, o.patience * 100));
           const tone = pct < 30 ? 'low' : pct < 60 ? 'mid' : '';
+          const archTag =
+            o.archetype === 'foodie'
+              ? '<span class="arch-badge vip">นักชิม VIP</span>'
+              : o.archetype === 'worker'
+              ? '<span class="arch-badge fast">ด่วน x2</span>'
+              : o.archetype === 'family'
+              ? '<span class="arch-badge set">ก๊วนเซ็ต</span>'
+              : '';
           return `
             <div class="order-slip ${pct < 30 ? 'urgent' : ''}">
-              <div class="order-slip-head"><span>โต๊ะ ${o.tableIndex + 1}</span><span>฿${RECIPES[o.dishId].price}</span></div>
-              <div class="order-slip-dish">${iconSvg(o.dishId, 13)}<span>${RECIPES[o.dishId].shortTh}</span></div>
+              <div class="order-slip-head"><span>โต๊ะ ${o.tableIndex + 1} ${archTag}</span><span>฿${RECIPES[o.dishId].price}</span></div>
+              <div class="order-slip-dish">${iconSvg(o.dishId, 13)}<span>${RECIPES[o.dishId].shortTh}${o.extraDishId ? ` + ${RECIPES[o.extraDishId].shortTh}` : ''}</span></div>
               <div class="patience-track"><div class="patience-fill ${tone}" style="width:${pct.toFixed(0)}%"></div></div>
             </div>
           `;
@@ -284,7 +316,7 @@ export class GameUI {
             <div class="stat-pill">
               <span class="stat-main">฿${snap.cash.toLocaleString()}</span>
               <span class="stat-sep"></span>
-              <span class="stat-sub">${iconSvg(isNight ? 'moon' : 'sun', 13)} วันที่ ${snap.day}</span>
+              <span class="stat-sub">${iconSvg(snap.weather === 'rain' ? 'rain' : isNight ? 'moon' : 'sun', 13)} วันที่ ${snap.day}</span>
               <span class="stat-sep hide-sm"></span>
               <span class="stat-sub hide-sm">${iconSvg('star', 12)} ${snap.rating.toFixed(1)}</span>
             </div>
@@ -297,8 +329,19 @@ export class GameUI {
               <span class="status-dot ${snap.shopOpen ? 'open' : 'closed'}"></span>
               <span class="hide-sm">${snap.shopOpen ? 'เปิดร้าน' : 'ปิดร้าน'}</span>
             </button>
+            <button class="hud-btn desktop-only ${snap.radioOn ? 'radio-live' : ''}" data-action="toggle-radio" title="เปิด/ปิด วิทยุอีสาน (${stInfo.freq})">
+              ${iconSvg('radio', 15)}<span>${snap.radioOn ? stInfo.freq : 'วิทยุปิด'}</span>
+            </button>
+            ${
+              snap.radioOn
+                ? `<button class="hud-btn desktop-only" data-action="next-radio" title="เปลี่ยนคลื่น (R)"><span>เปลี่ยนคลื่น</span></button>`
+                : ''
+            }
             <button class="hud-btn" data-action="cycle-view" title="เปลี่ยนมุมมอง (V)">
               ${iconSvg('camera', 16)}<span class="view-badge">${viewTag}</span>
+            </button>
+            <button class="hud-btn desktop-only ${snap.activeDrawer === 'quests' ? 'active' : ''}" data-action="drawer-quests">
+              ${iconSvg('quest', 16)}<span>ภารกิจ</span>
             </button>
             <button class="hud-btn desktop-only ${snap.activeDrawer === 'recipes' ? 'active' : ''}" data-action="drawer-recipes">
               ${iconSvg('book', 16)}<span>สมุดสูตร</span>
@@ -309,8 +352,6 @@ export class GameUI {
             <button class="hud-btn desktop-only ${snap.activeDrawer === 'staff' ? 'active' : ''}" data-action="drawer-staff">
               ${iconSvg('staff', 16)}<span>พนักงาน</span>
             </button>
-            <button class="hud-btn desktop-only" data-action="cycle-mood" title="สลับแสง">${iconSvg(isNight ? 'moon' : 'sun', 16)}</button>
-            <button class="hud-btn desktop-only" data-action="toggle-mute" aria-label="เสียง">${iconSvg(snap.muted ? 'mute' : 'volume', 16)}</button>
             <button class="hud-btn desktop-only ${snap.activeDrawer === 'settings' ? 'active' : ''}" data-action="drawer-settings" aria-label="ตั้งค่า">${iconSvg('settings', 16)}</button>
             <button class="hud-btn mobile-only ${snap.activeDrawer === 'menu' ? 'active' : ''}" data-action="drawer-menu" aria-label="เมนู">
               ${iconSvg('menu', 18)}
@@ -318,6 +359,37 @@ export class GameUI {
           </div>
         </header>
       `);
+
+      // Compact Guided Objective Bar + Live Status Badges (Combo Fever, Rush Hour, Rain, Viral)
+      if (snap.activeDrawer === 'none' && !snap.activeDialogue) {
+        const badges: string[] = [];
+        if (snap.combo >= 2) {
+          badges.push(
+            `<span class="status-chip fever">${iconSvg('flame', 12)}<span>คอมโบ ${snap.combo}${snap.feverMultiplier > 1 ? ` · x${snap.feverMultiplier.toFixed(2)}` : ''}</span></span>`
+          );
+        }
+        if (snap.isRushHour) {
+          badges.push(`<span class="status-chip rush">${iconSvg('flame', 12)}<span>ช่วงพีคคนแน่น!</span></span>`);
+        }
+        if (snap.weather === 'rain') {
+          badges.push(`<span class="status-chip rain">${iconSvg('rain', 12)}<span>ฝนตก · ต้มแซ่บ +45%</span></span>`);
+        }
+        if (snap.viralBoost) {
+          badges.push(`<span class="status-chip viral">${iconSvg('star', 12)}<span>กระแสไวรัล!</span></span>`);
+        }
+        parts.push(`
+          <div class="objective-bar">
+            <div class="objective-pill">
+              <span class="obj-dot"></span>
+              <div class="obj-text">
+                <div class="obj-title">${snap.activeObjective.titleTh}</div>
+                <div class="obj-hint hide-sm">${snap.activeObjective.hintTh}</div>
+              </div>
+            </div>
+            ${badges.length > 0 ? `<div class="status-chips">${badges.join('')}</div>` : ''}
+          </div>
+        `);
+      }
 
       // Slim horizontal mobile order rail (hidden when empty so ZERO wasted screen space!)
       if (snap.orders.length > 0 && snap.cameraMode === 'overview' && snap.activeDrawer === 'none') {
@@ -366,6 +438,14 @@ export class GameUI {
               <button class="btn-secondary btn-icon-sm" data-action="cam-overview" aria-label="กลับ">${iconSvg('arrow-left', 15)}<span class="hide-sm">กลับ</span></button>
             </div>
             <div class="ingredient-grid">${ingBtns}</div>
+            ${
+              !snap.mortar.readyToPlate && snap.mortar.ingredientsAdded.length > 0
+                ? `<div class="rhythm-bar" title="กดตำครกเมื่อเข็มผ่านโซนสีทองเพื่อตำนัวโบนัส!">
+                    <div class="rhythm-sweet"></div>
+                    <div class="rhythm-needle" data-role="rhythm-needle" style="left:${(snap.mortar.sweetSpotPos * 100).toFixed(1)}%"></div>
+                  </div>`
+                : ''
+            }
             <div class="mortar-actions">
               <div class="pound-meter">
                 <span class="hud-label pound-pct">${pct}%</span>
@@ -453,6 +533,12 @@ export class GameUI {
         } else if (snap.nearStation === 'steamer') {
           contextLabel = 'ข้าวเหนียว';
           contextIcon = 'steamer';
+        } else if (snap.nearStation === 'radio') {
+          contextLabel = snap.radioOn ? 'ปิดวิทยุ' : 'เปิดวิทยุอีสาน';
+          contextIcon = 'radio';
+        } else if (snap.nearStation === 'garden') {
+          contextLabel = 'เก็บผักสวนครัว (ฟรี)';
+          contextIcon = 'leaf';
         } else if (snap.nearStation === 'table') {
           contextLabel = 'เสิร์ฟ / เก็บ';
           contextIcon = 'bell';
@@ -512,12 +598,14 @@ export class GameUI {
               <button class="btn-secondary btn-icon-sm" data-action="drawer-close">${iconSvg('close', 16)}</button>
             </div>
             <div class="menu-grid">
+              <button class="menu-tile" data-action="toggle-radio">${iconSvg('radio', 20)}<span>${snap.radioOn ? `วิทยุ: ${stInfo.freq}` : 'เปิดวิทยุอีสาน'}</span></button>
+              <button class="menu-tile" data-action="next-radio">${iconSvg('volume', 20)}<span>เปลี่ยนคลื่นเพลง</span></button>
+              <button class="menu-tile" data-action="drawer-quests">${iconSvg('quest', 20)}<span>ภารกิจชาวตลาด</span></button>
               <button class="menu-tile" data-action="drawer-recipes">${iconSvg('book', 20)}<span>สมุดสูตรของพ่อ</span></button>
               <button class="menu-tile" data-action="drawer-upgrades">${iconSvg('upgrade', 20)}<span>อัพเกรดร้าน</span></button>
               <button class="menu-tile" data-action="drawer-staff">${iconSvg('staff', 20)}<span>พนักงาน</span></button>
               <button class="menu-tile" data-action="drawer-settings">${iconSvg('settings', 20)}<span>ตั้งค่า (เสียง/ภาพ)</span></button>
               <button class="menu-tile" data-action="cycle-mood">${iconSvg(isNight ? 'moon' : 'sun', 20)}<span>${isNight ? 'ค่ำไฟราว' : 'เปลี่ยนแสง'}</span></button>
-              <button class="menu-tile" data-action="toggle-mute">${iconSvg(snap.muted ? 'mute' : 'volume', 20)}<span>${snap.muted ? 'เปิดเสียง' : 'ปิดเสียง'}</span></button>
               <button class="menu-tile" data-action="cam-mortar">${iconSvg('mortar', 20)}<span>ไปที่ครก</span></button>
               <button class="menu-tile" data-action="cam-grill">${iconSvg('grill', 20)}<span>ไปเตาย่าง</span></button>
               ${
@@ -528,8 +616,58 @@ export class GameUI {
             </div>
           </div>
         `);
+      } else if (snap.activeDrawer === 'quests') {
+        const qCards = TOWN_QUESTS.map((q) => {
+          const done = snap.completedQuests.includes(q.id);
+          const carrying = snap.carried.some((c) => c.dishId === q.requiredDish);
+          return `
+            <div class="drawer-item">
+              <div class="drawer-item-top">
+                <div class="drawer-item-icon">${iconSvg('quest', 18)}</div>
+                <div style="flex:1">
+                  <div class="drawer-item-name">${q.titleTh}</div>
+                  <div class="drawer-item-desc">${q.npcName} · ${q.descTh}</div>
+                  <div class="hud-label" style="margin-top:4px">รางวัล: ${q.rewardLabel}</div>
+                </div>
+              </div>
+              <div class="drawer-item-foot">
+                <span class="hud-label">${done ? 'สำเร็จแล้ว' : carrying ? 'พร้อมส่งอาหาร!' : `ต้องถือ ${RECIPES[q.requiredDish].shortTh}`}</span>
+                ${
+                  done
+                    ? `<span style="color:var(--pandan);font-size:12.5px;font-weight:600">เสร็จสมบูรณ์</span>`
+                    : `<button class="${carrying ? 'btn-success' : 'btn-primary'} btn-compact" data-action="open-quest" data-id="${q.id}">${carrying ? 'คุย & ส่งอาหาร' : 'คุยกับชาวตลาด'}</button>`
+                }
+              </div>
+            </div>
+          `;
+        }).join('');
+        parts.push(`
+          <div class="drawer">
+            <div class="sheet-handle mobile-only"></div>
+            <div class="drawer-head">
+              <span class="drawer-title">ภารกิจชาวตลาด (${snap.completedQuests.length}/${TOWN_QUESTS.length})</span>
+              <button class="btn-secondary btn-icon-sm" data-action="drawer-close">${iconSvg('close', 16)}</button>
+            </div>
+            <div class="drawer-item" style="border-color:rgba(114,153,100,0.45)">
+              <div class="drawer-item-top">
+                <div class="drawer-item-icon">${iconSvg('leaf', 18)}</div>
+                <div style="flex:1">
+                  <div class="drawer-item-name">สวนครัวข้างร้าน (เก็บฟรีทุกเช้า)</div>
+                  <div class="drawer-item-desc">${snap.gardenReady ? 'พริกสวนและมะนาวสดออกผลพร้อมเก็บแล้ว (+฿45 & +4% คุณภาพ)' : 'เก็บผลผลิตวันนี้แล้ว พรุ่งนี้จะงอกใหม่'}</div>
+                </div>
+              </div>
+              ${
+                snap.gardenReady
+                  ? `<div class="drawer-item-foot"><span class="hud-label">อยู่ด้านซ้ายของร้าน</span><button class="btn-success btn-compact" data-action="harvest-garden">เก็บผักเลย</button></div>`
+                  : ''
+              }
+            </div>
+            ${qCards}
+          </div>
+        `);
       } else if (snap.activeDrawer === 'recipes') {
         const debtPct = Math.round((snap.debtPaid / snap.debtGoal) * 100);
+        const expPct = Math.round((snap.expansionPaid / snap.expansionGoal) * 100);
         const learnCards = RECIPE_LEARN_BOOK.map((entry) => {
           const learned = snap.unlockedDishes.includes(entry.dishId);
           const rec = RECIPES[entry.dishId];
@@ -567,14 +705,31 @@ export class GameUI {
               <div class="drawer-item-desc">ส่งเงินสะสมจากร้านช่วยค่ารักษาและค่าใช้จ่ายที่บ้าน (${snap.debtPaid.toLocaleString()} / ${snap.debtGoal.toLocaleString()} บาท)</div>
               <div class="pound-track" style="margin:4px 0"><div class="pound-fill ${snap.debtCleared ? 'done' : ''}" style="width:${debtPct}%"></div></div>
               <div class="drawer-item-foot">
-                <span class="hud-label">${snap.debtCleared ? 'ชำระครบแล้ว' : `คงเหลือ ฿${(snap.debtGoal - snap.debtPaid).toLocaleString()}`}</span>
+                <span class="hud-label">${snap.debtCleared ? 'ชำระครบแล้ว — พ่อกลับมาช่วยหน้าร้าน!' : `คงเหลือ ฿${(snap.debtGoal - snap.debtPaid).toLocaleString()}`}</span>
                 ${
                   snap.debtCleared
-                    ? `<span style="color:var(--pandan);font-size:12.5px;font-weight:600">ครอบครัวพ้นวิกฤต</span>`
+                    ? `<span style="color:var(--pandan);font-size:12.5px;font-weight:600">องก์ ๑ สำเร็จ</span>`
                     : `<button class="btn-success btn-compact" data-action="pay-debt">ส่งเงิน ฿300</button>`
                 }
               </div>
             </div>
+            ${
+              snap.debtCleared
+                ? `<div class="drawer-item" style="border-color:rgba(214,173,114,0.5)">
+                    <div class="drawer-item-name">องก์ ๒ · ทุนขยายสวนอาหาร & ซุ้มขันโตก</div>
+                    <div class="drawer-item-desc">สะสมทุนขยายร้านสู่ตำนานครัวอีสานประจำอำเภอ (${snap.expansionPaid.toLocaleString()} / ${snap.expansionGoal.toLocaleString()} บาท)</div>
+                    <div class="pound-track" style="margin:4px 0"><div class="pound-fill ${snap.businessAct === 3 ? 'done' : ''}" style="width:${expPct}%"></div></div>
+                    <div class="drawer-item-foot">
+                      <span class="hud-label">${snap.businessAct === 3 ? 'สุดยอดสวนอาหารครัวอีสาน!' : `คงเหลือ ฿${(snap.expansionGoal - snap.expansionPaid).toLocaleString()}`}</span>
+                      ${
+                        snap.businessAct === 3
+                          ? `<span style="color:var(--brass);font-size:12.5px;font-weight:700">ตำนานประจำอำเภอ</span>`
+                          : `<button class="btn-primary btn-compact" data-action="pay-expansion">สมทบ ฿500</button>`
+                      }
+                    </div>
+                  </div>`
+                : ''
+            }
             ${learnCards}
           </div>
         `);
@@ -774,6 +929,40 @@ export class GameUI {
       `);
     }
 
+    // Interactive 3D Talking NPC Dialogue Modal (Market Vendors & Quests!)
+    if (snap.activeDialogue) {
+      const d = snap.activeDialogue;
+      parts.push(`
+        <div class="story-backdrop">
+          <div class="story-card story-card-rich">
+            <div class="story-portrait-col">
+              <div id="npc-portrait-host" class="story-portrait-frame"></div>
+              <div class="story-speaker-tag">
+                <div class="story-speaker-name">${d.speakerName}</div>
+                <div class="story-speaker-role">${d.speakerRole}</div>
+              </div>
+            </div>
+            <div class="story-content-col">
+              <div class="story-meta">
+                <span class="title-eyebrow" style="margin:0">ภารกิจย่านตลาดสด</span>
+                <button class="story-skip" data-action="close-dialogue">ปิด</button>
+              </div>
+              <h2 class="story-title">${d.speakerName}</h2>
+              <p class="story-body">${d.text}</p>
+              <div class="story-foot">
+                <button class="btn-secondary" data-action="close-dialogue">กลับไปทำอาหาร</button>
+                ${
+                  d.canDeliver && d.questId
+                    ? `<button class="btn-success" data-action="deliver-quest" data-id="${d.questId}">ส่งอาหารรับรางวัล</button>`
+                    : ''
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
     this.hudEl.innerHTML = parts.join('');
     if (snap.phase === 'story') {
       const host = document.getElementById('story-portrait-host');
@@ -781,48 +970,11 @@ export class GameUI {
       if (host) {
         void this.storyPortrait.attachAndPlay(host, sc.speakerId, sc.audioUrl, snap.muted);
       }
-    }
-
-    // Settings drawer works seamlessly on BOTH Title Screen AND During Gameplay!
-    if (snap.activeDrawer === 'settings') {
-      const qOpts: { id: 'low' | 'medium' | 'high'; title: string; desc: string }[] = [
-        { id: 'low', title: 'ประหยัด · ลื่นสุด (แนะนำมือถือ)', desc: 'ปิดแสงฟุ้งและเงาหนัก เพื่อเฟรมเรต 60 FPS ที่เสถียรและประหยัดแบต' },
-        { id: 'medium', title: 'สมดุล (ค่ากลาง)', desc: 'ความละเอียดคมชัดพร้อมแสงเงาสวยงาม ใช้งานลื่นไหลบนมือถือรุ่นใหม่' },
-        { id: 'high', title: 'คมชัดสูงสุด (แนะนำคอม)', desc: 'เงา 2048px เต็มรูปแบบ แสงไฟราว Bloom และความละเอียดสูง' },
-      ];
-      parts.push(`
-        <div class="drawer drawer-settings">
-          <div class="sheet-handle mobile-only"></div>
-          <div class="drawer-head">
-            <span class="drawer-title">ตั้งค่าเกม</span>
-            <button class="btn-secondary btn-icon-sm" data-action="drawer-close">${iconSvg('close', 16)}</button>
-          </div>
-          <div class="drawer-item">
-            <div class="drawer-item-name">ระบบเสียงและเสียงพากย์</div>
-            <div class="drawer-item-desc">เปิดหรือปิดเสียงเอฟเฟกต์ทำอาหาร เสียงตลาด และเสียงพากย์ตัวละคร</div>
-            <div class="settings-sound-row">
-              <button class="settings-pill ${!snap.muted ? 'active' : ''}" data-action="set-sound" data-id="on">${iconSvg('volume', 15)}<span>เปิดเสียง</span></button>
-              <button class="settings-pill ${snap.muted ? 'active' : ''}" data-action="set-sound" data-id="off">${iconSvg('mute', 15)}<span>ปิดเสียง</span></button>
-            </div>
-          </div>
-          <div class="drawer-item">
-            <div class="drawer-item-name">ความละเอียดและคุณภาพกราฟิก</div>
-            <div class="drawer-item-desc">ปรับตามความแรงของมือถือหรือคอมพิวเตอร์เพื่อให้เล่นได้ลื่นไหล</div>
-            <div class="settings-quality-col">
-              ${qOpts
-                .map(
-                  (q) => `
-                  <button class="settings-quality-card ${snap.graphicsQuality === q.id ? 'active' : ''}" data-action="set-quality" data-id="${q.id}">
-                    <div class="settings-q-head"><span>${q.title}</span>${snap.graphicsQuality === q.id ? iconSvg('check', 15) : ''}</div>
-                    <div class="settings-q-desc">${q.desc}</div>
-                  </button>
-                `
-                )
-                .join('')}
-            </div>
-          </div>
-        </div>
-      `);
+    } else if (snap.activeDialogue) {
+      const host = document.getElementById('npc-portrait-host');
+      if (host) {
+        void this.storyPortrait.attachAndPlay(host, snap.activeDialogue.speakerId, '', snap.muted);
+      }
     }
     this.bindButtons();
   }
@@ -853,6 +1005,31 @@ export class GameUI {
             break;
           case 'drawer-recipes':
             this.engine.setDrawer('recipes');
+            break;
+          case 'drawer-quests':
+            this.engine.setDrawer('quests');
+            break;
+          case 'toggle-radio':
+            this.engine.toggleRadio();
+            break;
+          case 'next-radio':
+            this.engine.nextRadioStation();
+            break;
+          case 'harvest-garden':
+            this.engine.harvestGarden();
+            break;
+          case 'open-quest':
+            this.engine.openQuestDialogue(id);
+            break;
+          case 'deliver-quest':
+            this.engine.deliverQuest(id);
+            break;
+          case 'close-dialogue':
+            this.storyPortrait.stop();
+            this.engine.closeDialogue();
+            break;
+          case 'pay-expansion':
+            this.engine.payExpansionFund(500);
             break;
           case 'learn-recipe':
             this.engine.learnRecipe(id as any);

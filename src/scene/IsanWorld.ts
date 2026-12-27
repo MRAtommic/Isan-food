@@ -24,18 +24,24 @@ export const COUNTER_TOP_Y = DECK_Y + 0.86; // 1.08m
 export const MORTAR_POS = new THREE.Vector3(0, COUNTER_TOP_Y, -2.12);
 export const GRILL_POS = new THREE.Vector3(-2.35, COUNTER_TOP_Y, -2.12);
 export const STEAMER_POS = new THREE.Vector3(2.35, COUNTER_TOP_Y, -2.12);
+export const RADIO_POS = new THREE.Vector3(1.38, COUNTER_TOP_Y, -2.26);
+export const GARDEN_POS = new THREE.Vector3(-6.45, 0.0, 1.35);
 
 export const TABLE_POSITIONS: THREE.Vector3[] = [
   new THREE.Vector3(-2.65, DECK_Y, 0.85),
   new THREE.Vector3(2.65, DECK_Y, 0.85),
   new THREE.Vector3(-2.65, DECK_Y, 2.95),
   new THREE.Vector3(2.65, DECK_Y, 2.95),
+  new THREE.Vector3(-6.45, DECK_Y, -1.65),
+  new THREE.Vector3(6.45, DECK_Y, 1.15),
 ];
 
 export const STATION_STAND_POS = {
   mortar: new THREE.Vector3(0, DECK_Y, -1.08),
   grill: new THREE.Vector3(-2.35, DECK_Y, -1.08),
   steamer: new THREE.Vector3(2.35, DECK_Y, -1.08),
+  radio: new THREE.Vector3(1.38, DECK_Y, -1.08),
+  garden: new THREE.Vector3(-5.65, 0.0, 1.35),
 };
 
 interface Particle {
@@ -123,7 +129,7 @@ export class IsanWorld {
   readonly floorMesh: THREE.Mesh;
   readonly town: TownDistrict;
   readonly tableVisuals: TableVisual[] = [];
-  readonly stationHitboxes: { kind: 'mortar' | 'grill' | 'steamer'; mesh: THREE.Object3D }[] = [];
+  readonly stationHitboxes: { kind: 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden'; mesh: THREE.Object3D }[] = [];
   readonly ingredientBowls: Map<IngredientId, { group: THREE.Group; basePos: THREE.Vector3; highlight: THREE.Mesh }> = new Map();
   readonly skewerVisuals: SkewerVisual[] = [];
   readonly mortarHitbox: THREE.Object3D;
@@ -139,6 +145,15 @@ export class IsanWorld {
   private coolerUpgradeGroup = new THREE.Group();
   private fanUpgradeGroup = new THREE.Group();
   private tableCraftGroup = new THREE.Group();
+  private gazeboExpansionGroup = new THREE.Group();
+  private gardenFruitsGroup = new THREE.Group();
+  private guidingBeacon = new THREE.Group();
+  private radioSpeakerCone: THREE.Object3D | null = null;
+  private radioDialMat: THREE.MeshStandardMaterial | null = null;
+  private radioPlaying = false;
+  private rainPoints: THREE.Points | null = null;
+  private rainActive = false;
+  private fatherRig: CharacterRig | null = null;
   private fanHeadGroup: THREE.Object3D | null = null;
   private fanBladesObj: THREE.Object3D | null = null;
   private signageGlowMat: THREE.MeshStandardMaterial | null = null;
@@ -236,10 +251,12 @@ export class IsanWorld {
     this.buildSkyDome();
     this.buildLighting();
     this.floorMesh = this.buildEnvironmentAndArchitecture();
+    this.buildIsanScenicWorld();
     this.buildKitchenCounter();
     this.buildIngredientBowls();
     this.mortarHitbox = this.buildStationHitboxes();
     this.buildAtmosphericParticles();
+    this.buildGuidingBeacon();
     this.town = new TownDistrict();
     this.scene.add(this.town.group);
     this.scene.add(this.mortarContentsGroup);
@@ -248,6 +265,7 @@ export class IsanWorld {
     this.scene.add(this.coolerUpgradeGroup);
     this.scene.add(this.fanUpgradeGroup);
     this.scene.add(this.tableCraftGroup);
+    this.scene.add(this.gazeboExpansionGroup);
 
     // Build chef character
     this.chef = this.createCharacter('#f5ede0', '#b83c28', '#3c2b20', true);
@@ -313,6 +331,7 @@ export class IsanWorld {
       'grand_market.glb',
       'supermarket_interior.glb',
       'electronics_interior.glb',
+      'radio_vintage.glb',
     ];
     const loaded: Record<string, THREE.Group> = {};
     for (let i = 0; i < files.length; i++) {
@@ -328,6 +347,7 @@ export class IsanWorld {
     this.setupMortarStation(loaded['mortar_station.glb']);
     this.setupCharcoalGrill(loaded['charcoal_grill.glb']);
     this.setupSteamerSet(loaded['steamer_set.glb']);
+    this.setupRadioUnit(loaded['radio_vintage.glb']);
     this.setupDiningTables(loaded['dining_furniture.glb']);
     this.setupBananaTrees(loaded['banana_tree.glb']);
     this.setupClayJars(loaded['clay_jars.glb']);
@@ -343,6 +363,8 @@ export class IsanWorld {
   /** Exact vertical ground height for veranda, steps, sidewalks, asphalt road & shop interiors */
   groundYAt(x: number, z: number): number {
     if (x >= -5.4 && x <= 5.4 && z >= -3.6 && z <= 4.35) return DECK_Y;
+    if (x >= -8.0 && x <= -5.0 && z >= -3.2 && z <= -0.1) return DECK_Y;
+    if (x >= 5.0 && x <= 8.0 && z >= -0.3 && z <= 2.7) return DECK_Y;
     if (x >= -1.4 && x <= 1.4 && z > 4.35 && z <= 4.85) return (DECK_Y + SIDEWALK_Y) * 0.5;
     if (z >= 7.4 && z <= 14.4) return ROAD_Y;
     if (z > 4.8 && z < 7.4) return SIDEWALK_Y;
@@ -1179,8 +1201,302 @@ export class IsanWorld {
     }
   }
 
+  private buildIsanScenicWorld(): void {
+    // 1. Lush Emerald Isan Rice Paddies (ทุ่งนาข้าวเขียวขจี) behind and flanking the restaurant
+    const bundMat = new THREE.MeshStandardMaterial({ color: '#5c462e', roughness: 0.94 });
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: '#2e5245',
+      roughness: 0.18,
+      metalness: 0.35,
+    });
+    const riceLeafMat = new THREE.MeshStandardMaterial({ color: '#4d8232', roughness: 0.78 });
+    const riceTipMat = new THREE.MeshStandardMaterial({ color: '#8cb33e', roughness: 0.72 });
+
+    const paddies: [number, number, number, number][] = [
+      [-14.5, -12.5, 16, 12],
+      [2.5, -13.5, 16, 12],
+      [19.5, -12.5, 15, 12],
+      [-16.5, -1.0, 12, 9],
+      [16.5, -1.0, 12, 9],
+    ];
+    for (const [px, pz, pw, pd] of paddies) {
+      // Shimmering paddy water sheet
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(pw - 0.5, pd - 0.5), waterMat);
+      water.rotation.x = -Math.PI / 2;
+      water.position.set(px, 0.025, pz);
+      water.receiveShadow = true;
+      this.scene.add(water);
+
+      // Earthen irrigation bunds (คันนา)
+      for (const bz of [-pd / 2, pd / 2]) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.24, 0.48), bundMat);
+        b.position.set(px, 0.12, pz + bz);
+        b.receiveShadow = true;
+        this.scene.add(b);
+      }
+      for (const bx of [-pw / 2, pw / 2]) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.24, pd), bundMat);
+        b.position.set(px + bx, 0.12, pz);
+        b.receiveShadow = true;
+        this.scene.add(b);
+      }
+
+      // Stylized rice sprout clusters arranged neatly in rows
+      const cols = Math.floor(pw / 2.2);
+      const rows = Math.floor(pd / 2.2);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const rx = px - pw / 2 + 1.2 + c * 2.1 + ((r + c) % 2) * 0.3;
+          const rz = pz - pd / 2 + 1.2 + r * 2.1;
+          const clump = new THREE.Mesh(
+            new THREE.ConeGeometry(0.38, 0.72, 6),
+            (r + c) % 3 === 0 ? riceTipMat : riceLeafMat
+          );
+          clump.position.set(rx, 0.34, rz);
+          clump.rotation.y = (r * 0.7 + c) * 0.8;
+          this.scene.add(clump);
+        }
+      }
+    }
+
+    // 2. Tranquil Lotus Pond (สระบัว) on the right courtyard lawn
+    const pondWater = new THREE.Mesh(new THREE.CircleGeometry(2.4, 24), waterMat);
+    pondWater.rotation.x = -Math.PI / 2;
+    pondWater.position.set(9.2, 0.03, 2.2);
+    this.scene.add(pondWater);
+    const pondRim = new THREE.Mesh(new THREE.TorusGeometry(2.42, 0.16, 8, 28), bundMat);
+    pondRim.rotation.x = Math.PI / 2;
+    pondRim.position.set(9.2, 0.06, 2.2);
+    this.scene.add(pondRim);
+    const padMat = new THREE.MeshStandardMaterial({ color: '#397334', roughness: 0.65 });
+    const lotusMat = new THREE.MeshStandardMaterial({ color: '#eb8ca6', roughness: 0.45 });
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + 0.3;
+      const rr = 0.65 + (i % 3) * 0.52;
+      const lx = 9.2 + Math.cos(a) * rr;
+      const lz = 2.2 + Math.sin(a) * rr;
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 12), padMat);
+      pad.position.set(lx, 0.045, lz);
+      this.scene.add(pad);
+      if (i % 3 === 0) {
+        const flower = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.16, 7), lotusMat);
+        flower.rotation.x = Math.PI;
+        flower.position.set(lx, 0.14, lz);
+        this.scene.add(flower);
+      }
+    }
+
+    // 3. Colorful Thai Temple-Fair Triangle Bunting Flags (ธงราวงานวัด) across upper veranda!
+    const flagColors = ['#d9452d', '#e8b339', '#3b8c52', '#2d76a8', '#e67e22', '#f0e6d2'];
+    const flagGeo = new THREE.ConeGeometry(0.12, 0.24, 3);
+    flagGeo.rotateX(Math.PI);
+    const wireSpan = [
+      [new THREE.Vector3(-4.9, DECK_Y + 3.45, 3.92), new THREE.Vector3(4.9, DECK_Y + 3.45, 3.92), 20],
+      [new THREE.Vector3(-4.9, DECK_Y + 3.60, -0.78), new THREE.Vector3(4.9, DECK_Y + 3.60, -0.78), 20],
+    ] as [THREE.Vector3, THREE.Vector3, number][];
+    for (const [p0, p1, count] of wireSpan) {
+      for (let i = 1; i < count; i++) {
+        const t = i / count;
+        const pos = new THREE.Vector3().lerpVectors(p0, p1, t);
+        pos.y -= Math.sin(t * Math.PI) * 0.34;
+        const flag = new THREE.Mesh(
+          flagGeo,
+          new THREE.MeshStandardMaterial({ color: flagColors[i % flagColors.length], roughness: 0.72, side: THREE.DoubleSide })
+        );
+        flag.position.copy(pos);
+        flag.scale.set(1.0, 1.0, 0.18);
+        this.scene.add(flag);
+      }
+    }
+
+    // 4. Soft Volumetric Golden Light Cone over Hero Mortar Counter
+    const beamGeo = new THREE.ConeGeometry(1.45, 2.55, 20, 1, true);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: '#ffcf86',
+      transparent: true,
+      opacity: 0.045,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const beam = new THREE.Mesh(beamGeo, beamMat);
+    beam.position.set(0, DECK_Y + 1.45, -2.10);
+    this.scene.add(beam);
+
+    // 5. Walkable Backyard Herb Garden (สวนครัวหลังร้าน — พริก มะนาว มะละกอ) at GARDEN_POS!
+    const bedWoodMat = new THREE.MeshStandardMaterial({ color: '#5c3c22', roughness: 0.82 });
+    const soilMat = new THREE.MeshStandardMaterial({ color: '#332217', roughness: 0.96 });
+    const gx = GARDEN_POS.x;
+    const gz = GARDEN_POS.z;
+    const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.34, 1.35), bedWoodMat);
+    bedFrame.position.set(gx, 0.17, gz);
+    bedFrame.castShadow = true;
+    bedFrame.receiveShadow = true;
+    this.scene.add(bedFrame);
+    const bedSoil = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.06, 1.18), soilMat);
+    bedSoil.position.set(gx, 0.33, gz);
+    bedSoil.receiveShadow = true;
+    this.scene.add(bedSoil);
+
+    const bushMat = new THREE.MeshStandardMaterial({ color: '#3e732d', roughness: 0.78 });
+    const chiliMat = new THREE.MeshStandardMaterial({ color: '#d42c1c', roughness: 0.38, emissive: '#590d06', emissiveIntensity: 0.25 });
+    const limeMat = new THREE.MeshStandardMaterial({ color: '#7db82e', roughness: 0.42 });
+    this.gardenFruitsGroup.position.set(gx, 0.36, gz);
+    for (let i = 0; i < 6; i++) {
+      const bx = -0.68 + (i % 3) * 0.68;
+      const bz = i < 3 ? -0.28 : 0.28;
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 1), bushMat);
+      bush.scale.set(1.1, 0.9, 1.1);
+      bush.position.set(gx + bx, 0.50, gz + bz);
+      bush.castShadow = true;
+      this.scene.add(bush);
+      // Harvestable ripe chilies & limes that vanish when harvested and regrow next day!
+      for (let f = 0; f < 4; f++) {
+        const a = (f / 4) * Math.PI * 2 + i;
+        const fruit = new THREE.Mesh(
+          new THREE.SphereGeometry(0.042, 8, 8),
+          i % 2 === 0 ? chiliMat : limeMat
+        );
+        fruit.scale.set(i % 2 === 0 ? 0.65 : 1.0, i % 2 === 0 ? 1.55 : 1.0, 0.8);
+        fruit.position.set(bx + Math.cos(a) * 0.16, 0.24 + (f % 2) * 0.08, bz + Math.sin(a) * 0.16);
+        this.gardenFruitsGroup.add(fruit);
+      }
+    }
+    this.scene.add(this.gardenFruitsGroup);
+
+    // 6. Tropical Rain Particle System (toggled dynamically during rainy evening weather!)
+    const rainCount = 460;
+    const rainPos = new Float32Array(rainCount * 3);
+    for (let i = 0; i < rainCount; i++) {
+      rainPos[i * 3] = (Math.random() - 0.5) * 32;
+      rainPos[i * 3 + 1] = Math.random() * 14;
+      rainPos[i * 3 + 2] = -6 + Math.random() * 32;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    const rainMat = new THREE.PointsMaterial({
+      color: '#cfe3f5',
+      size: 0.12,
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false,
+    });
+    this.rainPoints = new THREE.Points(rainGeo, rainMat);
+    this.rainPoints.visible = false;
+    this.scene.add(this.rainPoints);
+  }
+
+  private setupRadioUnit(gltfRoot: THREE.Group): void {
+    this.enableShadows(gltfRoot, true, true);
+    gltfRoot.position.copy(RADIO_POS);
+    // Rotate Math.PI so Blender +Y front bezel/speaker/glowing dial faces +Z (toward player & camera!)
+    gltfRoot.rotation.y = Math.PI - 0.24;
+    gltfRoot.scale.setScalar(1.08);
+    gltfRoot.traverse((c) => {
+      if (c.name === 'RadioSpeakerCone') this.radioSpeakerCone = c;
+      if (c.name === 'RadioDialLED' && (c as THREE.Mesh).isMesh) {
+        this.radioDialMat = (c as THREE.Mesh).material as THREE.MeshStandardMaterial;
+        this.radioDialMat.emissiveIntensity = 0.25;
+      }
+    });
+    this.scene.add(gltfRoot);
+  }
+
+  private buildGuidingBeacon(): void {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.42, 0.56, 32),
+      new THREE.MeshBasicMaterial({
+        color: '#f5be58',
+        transparent: true,
+        opacity: 0.82,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    this.guidingBeacon.add(ring);
+
+    const arrow = new THREE.Mesh(
+      new THREE.ConeGeometry(0.16, 0.34, 4),
+      new THREE.MeshBasicMaterial({ color: '#ffcf6e', transparent: true, opacity: 0.92 })
+    );
+    arrow.rotation.x = Math.PI;
+    arrow.position.y = 0.85;
+    arrow.name = 'BeaconArrow';
+    this.guidingBeacon.add(arrow);
+    this.guidingBeacon.visible = false;
+    this.scene.add(this.guidingBeacon);
+  }
+
+  setRadioPlaying(playing: boolean): void {
+    this.radioPlaying = playing;
+    if (this.radioDialMat) {
+      this.radioDialMat.emissiveIntensity = playing ? 3.2 : 0.2;
+    }
+  }
+
+  setObjectiveBeacon(pos: [number, number, number] | null): void {
+    if (!pos) {
+      this.guidingBeacon.visible = false;
+      return;
+    }
+    this.guidingBeacon.visible = true;
+    this.guidingBeacon.position.set(pos[0], pos[1] + 0.04, pos[2]);
+  }
+
+  setGardenReady(ready: boolean): void {
+    this.gardenFruitsGroup.visible = ready;
+  }
+
+  setRainWeather(active: boolean): void {
+    this.rainActive = active;
+    if (this.rainPoints) this.rainPoints.visible = active;
+  }
+
+  spawnFatherNPC(): void {
+    if (this.fatherRig || !this.characterTemplate) return;
+    const dad = this.createCharacter('#e4dcd0', '#634832', '#75726e', false, {
+      hair: 'short',
+      showApron: false,
+      skinColor: '#c99770',
+      pantsColor: '#2d2620',
+      glasses: true,
+      mustache: true,
+      scarf: true,
+      faceScale: [1.06, 0.96, 1.03],
+      heightScale: 1.0,
+    });
+    dad.pos.set(4.15, DECK_Y, 3.15);
+    dad.root.position.copy(dad.pos);
+    dad.root.rotation.y = -0.55;
+    this.scene.add(dad.root);
+    this.fatherRig = dad;
+  }
+
+  spawnTableSteam(pos: THREE.Vector3): void {
+    const mat = new THREE.SpriteMaterial({
+      map: this.smokeTex,
+      color: '#f5efe6',
+      transparent: true,
+      opacity: 0.25,
+      depthWrite: false,
+    });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.setScalar(0.14);
+    sp.position.set(pos.x + (Math.random() - 0.5) * 0.16, pos.y + 0.85, pos.z + (Math.random() - 0.5) * 0.16);
+    this.scene.add(sp);
+    this.particles.push({
+      sprite: sp,
+      vel: new THREE.Vector3((Math.random() - 0.5) * 0.06, 0.42, 0),
+      life: 0,
+      maxLife: 1.3,
+      grow: 0.22,
+      kind: 'steam',
+    });
+  }
+
   private buildStationHitboxes(): THREE.Object3D {
-    const mk = (kind: 'mortar' | 'grill' | 'steamer', pos: THREE.Vector3, size: [number, number, number]) => {
+    const mk = (kind: 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden', pos: THREE.Vector3, size: [number, number, number]) => {
       const m = new THREE.Mesh(
         new THREE.BoxGeometry(...size),
         new THREE.MeshBasicMaterial({ visible: false })
@@ -1194,6 +1510,8 @@ export class IsanWorld {
     const mortarHit = mk('mortar', MORTAR_POS, [0.55, 0.52, 0.55]);
     mk('grill', GRILL_POS, [0.95, 0.72, 0.85]);
     mk('steamer', STEAMER_POS, [0.95, 0.72, 0.85]);
+    mk('radio', RADIO_POS, [0.52, 0.48, 0.42]);
+    mk('garden', GARDEN_POS, [2.2, 0.95, 1.5]);
     return mortarHit;
   }
 
@@ -1753,6 +2071,35 @@ export class IsanWorld {
       t.group.visible = t.unlocked;
     });
 
+    // Build Act-2 Bamboo Gazebo Pavilion Decks under Tables 5 & 6 when unlocked!
+    while (this.gazeboExpansionGroup.children.length > 0) {
+      this.gazeboExpansionGroup.remove(this.gazeboExpansionGroup.children[0]);
+    }
+    if (tableLevel >= 3) {
+      const deckMat = new THREE.MeshStandardMaterial({ map: this.woodTex.map, roughness: 0.76 });
+      const poleMat = new THREE.MeshStandardMaterial({ color: '#3b2414', roughness: 0.75 });
+      const thatchMat = new THREE.MeshStandardMaterial({ map: this.bambooTex.map, color: '#c49b5c', roughness: 0.88 });
+      const spots = tableLevel >= 4 ? [TABLE_POSITIONS[4], TABLE_POSITIONS[5]] : [TABLE_POSITIONS[4]];
+      for (const sp of spots) {
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(2.85, DECK_Y, 2.75), deckMat);
+        deck.position.set(sp.x, DECK_Y / 2, sp.z + 0.15);
+        deck.receiveShadow = true;
+        deck.castShadow = true;
+        this.gazeboExpansionGroup.add(deck);
+        for (const [px, pz] of [[-1.28, -1.08], [1.28, -1.08], [-1.28, 1.38], [1.28, 1.38]]) {
+          const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.55, 8), poleMat);
+          p.position.set(sp.x + px, DECK_Y + 1.27, sp.z + pz);
+          p.castShadow = true;
+          this.gazeboExpansionGroup.add(p);
+        }
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(2.25, 0.85, 4), thatchMat);
+        roof.rotation.y = Math.PI / 4;
+        roof.position.set(sp.x, DECK_Y + 2.95, sp.z + 0.15);
+        roof.castShadow = true;
+        this.gazeboExpansionGroup.add(roof);
+      }
+    }
+
     // Build upgraded table seat cushions & ceramic tea set when table_craft is upgraded
     while (this.tableCraftGroup.children.length > 0) {
       this.tableCraftGroup.remove(this.tableCraftGroup.children[0]);
@@ -2105,9 +2452,35 @@ export class IsanWorld {
     }
     this.camera.lookAt(this.camTarget);
 
-    // Living charcoal flicker
+    // Living charcoal flicker + Radio speaker beat pulse + Guiding Beacon + Tropical Rain
     const flicker = 1 + Math.sin(this.elapsed * 14.3) * 0.12 + Math.sin(this.elapsed * 23.7) * 0.07;
     this.grillEmberLight.intensity = 4.6 * flicker;
+
+    if (this.radioSpeakerCone) {
+      const pulse = this.radioPlaying ? 1.0 + Math.sin(this.elapsed * 24.0) * 0.08 : 1.0;
+      this.radioSpeakerCone.scale.set(pulse, pulse, pulse);
+    }
+    if (this.guidingBeacon.visible) {
+      const sc = 0.92 + Math.sin(this.elapsed * 4.5) * 0.14;
+      this.guidingBeacon.scale.set(sc, 1, sc);
+      const arr = this.guidingBeacon.getObjectByName('BeaconArrow');
+      if (arr) {
+        arr.position.y = 0.85 + Math.sin(this.elapsed * 5.2) * 0.14;
+        arr.rotation.y += dt * 2.2;
+      }
+    }
+    if (this.fatherRig) {
+      this.fatherRig.body.position.y = this.fatherRig.baseBodyY + Math.sin(this.elapsed * 2.1) * 0.014;
+    }
+    if (this.rainActive && this.rainPoints) {
+      const posAttr = this.rainPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < posAttr.count; i++) {
+        let y = posAttr.getY(i) - dt * 15.5;
+        if (y < 0.1) y = 13.5 + Math.random() * 1.5;
+        posAttr.setY(i, y);
+      }
+      posAttr.needsUpdate = true;
+    }
 
     // Mortar pestle pounding animation
     if (this.pestleGroup) {

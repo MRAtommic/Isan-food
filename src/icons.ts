@@ -70,6 +70,18 @@ export function iconSvg(name: string, size = 18): string {
       return `<svg ${attrs}><path d="M4 7h16M4 12h16M4 17h16"/></svg>`;
     case 'settings':
       return `<svg ${attrs}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.82 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.69 0-1.25.4-1.51 1Z"/></svg>`;
+    case 'radio':
+      return `<svg ${attrs}><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M7 8 16 3"/><circle cx="9" cy="14" r="2.5"/><path d="M15 12h3M15 16h3"/></svg>`;
+    case 'flame':
+      return `<svg ${attrs}><path d="M12 3c2.5 3 5 5.5 5 9a5 5 0 1 1-10 0c0-1.6.7-3.1 1.8-4.4.1 1.2.8 2 1.8 2.2-.3-2.2.2-4.6 1.4-6.8Z"/></svg>`;
+    case 'rain':
+      return `<svg ${attrs}><path d="M6.5 14a4 4 0 0 1 .4-7.9A5.5 5.5 0 0 1 17.6 7a3.5 3.5 0 0 1-.1 7H6.5Z"/><path d="M8.5 17.5 7.5 20M12.5 17.5 11.5 20M16.5 17.5 15.5 20"/></svg>`;
+    case 'quest':
+      return `<svg ${attrs}><circle cx="12" cy="12" r="9"/><path d="m14.8 9.2-1.8 4.8-4.8 1.8 1.8-4.8 4.8-1.8Z"/></svg>`;
+    case 'leaf':
+      return `<svg ${attrs}><path d="M5 19c2-7 7-12 14-14-1 7-6 12-14 14Z"/><path d="M5 19 13 11"/></svg>`;
+    case 'trophy':
+      return `<svg ${attrs}><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/><path d="M12 14v5M8.5 19h7"/></svg>`;
     default:
       return `<svg ${attrs}><circle cx="12" cy="12" r="6"/></svg>`;
   }

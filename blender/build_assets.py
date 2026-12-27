@@ -654,6 +654,96 @@ def build_clay_jars():
     export_glb("clay_jars.glb")
 
 
+def build_radio_vintage():
+    """Sculpted Vintage Thai Transistor Radio for the kitchen counter."""
+    clear_scene()
+    m_wood = make_mat("RadioWood", (0.32, 0.17, 0.08), roughness=0.44, metallic=0.05)
+    m_cream = make_mat("RadioCream", (0.90, 0.84, 0.72), roughness=0.52)
+    m_grille = make_mat("RadioGrille", (0.20, 0.15, 0.11), roughness=0.72, metallic=0.15)
+    m_brass = make_mat("RadioBrass", (0.82, 0.64, 0.30), roughness=0.25, metallic=0.88)
+    m_chrome = make_mat("RadioChrome", (0.86, 0.88, 0.90), roughness=0.16, metallic=0.94)
+    m_dial = make_mat("RadioDialGlow", (1.0, 0.78, 0.32), roughness=0.20, emission=(1.0, 0.74, 0.25), emission_strength=2.6)
+
+    # Smooth beveled wooden cabinet (34cm W x 14cm D x 22cm H)
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(0.34, 0.14, 0.21), verts=bm.verts)
+    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.016, segments=3, affect='EDGES')
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    m_body = bpy.data.meshes.new("RadioCabinet")
+    bm.to_mesh(m_body); bm.free()
+    for p in m_body.polygons: p.use_smooth = True
+    body = bpy.data.objects.new("RadioCabinet", m_body)
+    body.location = Vector((0, 0, 0.115))
+    body.data.materials.append(m_wood)
+    bpy.context.collection.objects.link(body)
+
+    # Cream front bezel
+    bm_f = bmesh.new()
+    bmesh.ops.create_cube(bm_f, size=1.0)
+    bmesh.ops.scale(bm_f, vec=(0.30, 0.018, 0.17), verts=bm_f.verts)
+    bmesh.ops.bevel(bm_f, geom=list(bm_f.edges), offset=0.006, segments=2, affect='EDGES')
+    m_f = bpy.data.meshes.new("RadioFront")
+    bm_f.to_mesh(m_f); bm_f.free()
+    front = bpy.data.objects.new("RadioFront", m_f)
+    front.location = Vector((0, 0.068, 0.115))
+    front.data.materials.append(m_cream)
+    bpy.context.collection.objects.link(front)
+
+    # Pulsing speaker cone (animated in Three.js when playing!)
+    cone = lathe_mesh(
+        "RadioSpeakerCone",
+        [(0.064, 0.0), (0.062, 0.010), (0.016, 0.004), (0.0, 0.012)],
+        segments=28,
+        material=m_grille,
+        close_caps=True,
+    )
+    cone.location = Vector((-0.055, 0.075, 0.115))
+    cone.rotation_euler = Euler((-math.pi / 2, 0, 0), 'XYZ')
+
+    # Brass speaker trim ring
+    bm_r = bmesh.new()
+    bmesh.ops.create_circle(bm_r, cap_ends=False, radius=0.068, segments=28)
+    m_r = bpy.data.meshes.new("RadioRingMesh")
+    bm_r.to_mesh(m_r); bm_r.free()
+
+    # Glowing amber tuning dial window (emissive toggles on/off with radio state!)
+    bm_d = bmesh.new()
+    bmesh.ops.create_cube(bm_d, size=1.0)
+    bmesh.ops.scale(bm_d, vec=(0.105, 0.012, 0.044), verts=bm_d.verts)
+    m_d = bpy.data.meshes.new("RadioDialLED")
+    bm_d.to_mesh(m_d); bm_d.free()
+    dial = bpy.data.objects.new("RadioDialLED", m_d)
+    dial.location = Vector((0.078, 0.076, 0.155))
+    dial.data.materials.append(m_dial)
+    bpy.context.collection.objects.link(dial)
+
+    # Twin brass tuning + volume knobs
+    for idx, kz in enumerate((0.105, 0.062)):
+        knob = lathe_mesh(
+            f"RadioKnob_{idx}",
+            [(0.016, 0.0), (0.017, 0.016), (0.013, 0.022), (0.0, 0.022)],
+            segments=20,
+            material=m_brass,
+            close_caps=True,
+        )
+        knob.location = Vector((0.078, 0.076, kz))
+        knob.rotation_euler = Euler((-math.pi / 2, 0, 0), 'XYZ')
+
+    # Telescoping chrome antenna tilted slightly at back right
+    ant = lathe_mesh(
+        "RadioAntenna",
+        [(0.005, 0.0), (0.003, 0.28), (0.006, 0.29), (0.0, 0.295)],
+        segments=12,
+        material=m_chrome,
+        close_caps=True,
+    )
+    ant.location = Vector((0.135, -0.05, 0.21))
+    ant.rotation_euler = Euler((0.08, 0.18, 0), 'XYZ')
+
+    export_glb("radio_vintage.glb")
+
+
 if __name__ == "__main__":
     build_mortar_and_pestle()
     build_charcoal_grill()
@@ -661,4 +751,5 @@ if __name__ == "__main__":
     build_dining_furniture()
     build_banana_tree()
     build_clay_jars()
+    build_radio_vintage()
     print("ALL BLENDER ASSETS BUILT SUCCESSFULLY!")

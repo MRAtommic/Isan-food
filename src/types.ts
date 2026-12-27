@@ -73,6 +73,126 @@ export type ViewPerspective = 'iso' | 'tp' | 'fp' | 'top';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
+export type CustomerArchetype = 'regular' | 'worker' | 'foodie' | 'family';
+
+export type WeatherMode = 'clear' | 'rain';
+
+export type BusinessAct = 1 | 2 | 3;
+
+export interface RadioStationDef {
+  id: number;
+  freq: string;
+  nameTh: string;
+  vibeTh: string;
+  url: string;
+}
+
+export const RADIO_STATIONS: RadioStationDef[] = [
+  {
+    id: 0,
+    freq: 'FM 94.5',
+    nameTh: 'หมอลำซิ่งพริกเผ็ด',
+    vibeTh: 'พิณซิ่งสนุกๆ กระตุ้นจังหวะตำครก',
+    url: './audio/radio/station_1_morlam.mp3',
+  },
+  {
+    id: 1,
+    freq: 'FM 98.0',
+    nameTh: 'พิณแคนยามแลง',
+    vibeTh: 'อะคูสติกอบอุ่นริมทุ่งนา',
+    url: './audio/radio/station_2_acoustic.mp3',
+  },
+  {
+    id: 2,
+    freq: 'FM 102.5',
+    nameTh: 'วิทยุชุมชนอีสาน',
+    vibeTh: 'เพลงพื้นบ้าน & ข่าวตลาดสด',
+    url: './audio/radio/station_3_community.mp3',
+  },
+];
+
+export interface ActiveObjective {
+  step: number;
+  titleTh: string;
+  hintTh: string;
+  targetKind: 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'market' | 'garden' | 'debt' | 'none';
+  targetPos?: [number, number, number];
+}
+
+export interface TownQuestDef {
+  id: string;
+  npcId: 'pa_kham' | 'bang_khom' | 'hia_tong';
+  npcName: string;
+  npcRole: string;
+  venue: ShopVenueId;
+  titleTh: string;
+  descTh: string;
+  dialogueIntro: string;
+  dialogueDone: string;
+  requiredDish: DishId;
+  rewardCash: number;
+  rewardQualityBonus: number;
+  rewardLabel: string;
+}
+
+export const TOWN_QUESTS: TownQuestDef[] = [
+  {
+    id: 'q_pakham_somtam',
+    npcId: 'pa_kham',
+    npcName: 'ป้าคำ ร้านผักสด',
+    npcRole: 'แม่ค้าแผงผัก · ตลาดสดใหญ่',
+    venue: 'market',
+    titleTh: 'ตำไทยแลกพริกสวนเด็ดสด',
+    descTh: 'นำ "ตำไทย" 1 จานมาส่งให้ป้าคำที่ตลาดสดใหญ่ แลกสูตรคัดพริกสด + เงินสด',
+    dialogueIntro: '“อ้าวหนู! ป้าขายผักตั้งแต่เช้ามืดยังไม่ได้กินข้าวเลย ถ้าช่วยตำตำไทยมาส่งให้ป้าสักจาน เดี๋ยวป้าแบ่งพริกกะเหรี่ยงคัดพิเศษกับให้ค่าเหนื่อยเพิ่มนะลูก!”',
+    dialogueDone: '“โอ๊ย แซ่บอีหลีลูกเอ๊ย! สมกับเป็นสูตรพ่อสมบูรณ์เลย นี่พริกสดกับเงินค่าส้มตำเอาไปต่อทุนนะ”',
+    requiredDish: 'somtam_thai',
+    rewardCash: 160,
+    rewardQualityBonus: 0.12,
+    rewardLabel: 'พริกสวนคัดพิเศษ (+12% ราคาอาหาร) + ฿160',
+  },
+  {
+    id: 'q_bangkhom_grill',
+    npcId: 'bang_khom',
+    npcName: 'บังคม ร้านเนื้อสด',
+    npcRole: 'พ่อค้าแผงเนื้อ · ตลาดสดใหญ่',
+    venue: 'market',
+    titleTh: 'ไก่ย่างร้อนๆ แลกเนื้อคัดเกรด',
+    descTh: 'นำ "ไก่ย่างเตาถ่าน" 1 ไม้มาส่งบังคมที่แผงเนื้อ แลกสูตรหมักเนื้อ + เงินสด',
+    dialogueIntro: '“เฮ้พ่อครัว! ได้กลิ่นไก่ย่างหอมข้ามถนนมาถึงแผงเนื้อเลย ถ้าถือไก่ย่างร้อนๆ มาฝากบังสักไม้ บังจะแบ่งเคล็ดลับหมักเนื้อเสือร้องไห้ให้ฟรีๆ เลย!”',
+    dialogueDone: '“หนังกรอบเนื้อนุ่มถึงใจจริงๆ! เอาสูตรหมักของบังไปใช้ได้เลย รับรองลูกค้าติดใจทั้งซอย”',
+    requiredDish: 'kai_yang',
+    rewardCash: 210,
+    rewardQualityBonus: 0.14,
+    rewardLabel: 'สูตรหมักเนื้อบังคม (+14% ราคาอาหาร) + ฿210',
+  },
+  {
+    id: 'q_hiatong_plara',
+    npcId: 'hia_tong',
+    npcName: 'เฮียตง อาหารทะเล',
+    npcRole: 'เจ้าของแผงทะเล · ตลาดสดใหญ่',
+    venue: 'market',
+    titleTh: 'ปูปลาร้าแลกไหปลาร้าสูตรโบราณ',
+    descTh: 'นำ "ส้มตำปูปลาร้า" 1 จานมาส่งเฮียตงที่แผงทะเล แลกปลาร้าไหพันปี + เงินสด',
+    dialogueIntro: '“ไอ้น้อง! ลือกันว่าร้านครัวอีสานตำปูปลาร้านัวมาก ลองเอามาให้เฮียชิมสักจานสิ ถ้าเด็ดจริงเฮียยกปลาร้าต้มสมุนไพรไหเด็ดให้ร้านเราเลย!”',
+    dialogueDone: '“สุดยอด! นัวลึกถึงใจ เอาปลาร้าไหสูตรโบราณของเฮียไปใช้ได้เลย ร้านน้องดังทั่วอำเภอแน่!”',
+    requiredDish: 'somtam_puplara',
+    rewardCash: 260,
+    rewardQualityBonus: 0.16,
+    rewardLabel: 'ปลาร้าไหพันปี (+16% ราคาอาหาร) + ฿260',
+  },
+];
+
+export interface ActiveDialogue {
+  speakerId: StorySpeakerId;
+  speakerName: string;
+  speakerRole: string;
+  text: string;
+  questId?: string;
+  canDeliver?: boolean;
+  isCompleted?: boolean;
+}
+
 export type ShopVenueId = 'supermarket' | 'electronics' | 'market';
 
 export interface ShopItemDef {
@@ -101,6 +221,8 @@ export interface OrderSnapshot {
   id: string;
   tableIndex: number;
   dishId: DishId;
+  extraDishId?: DishId;
+  archetype: CustomerArchetype;
   patience: number; // 0..1
   maxPatience: number;
   served: boolean;
@@ -112,6 +234,8 @@ export interface MortarState {
   targetPounds: number;
   matchedRecipe: DishId | null;
   readyToPlate: boolean;
+  sweetSpotPos: number; // 0..1 oscillating rhythm needle
+  sweetHits: number;
 }
 
 export interface GrillSlotState {
@@ -160,11 +284,14 @@ export interface GameSnapshot {
   grillSlots: GrillSlotState[];
   upgrades: UpgradeDef[];
   staff: StaffDef[];
-  activeDrawer: 'none' | 'menu' | 'upgrades' | 'staff' | 'recipes' | 'settings' | 'shop_supermarket' | 'shop_electronics' | 'shop_market';
+  activeDrawer: 'none' | 'menu' | 'upgrades' | 'staff' | 'recipes' | 'settings' | 'quests' | 'shop_supermarket' | 'shop_electronics' | 'shop_market';
   storyStep: number;
   debtPaid: number;
   debtGoal: number;
   debtCleared: boolean;
+  businessAct: BusinessAct;
+  expansionPaid: number;
+  expansionGoal: number;
   shopOpen: boolean;
   freshnessBonus: number; // +0.0..+0.6 extra quality multiplier from shopping
   shopItems: ShopItemDef[];
@@ -174,7 +301,17 @@ export interface GameSnapshot {
   nearVenue: ShopVenueId | null;
   muted: boolean;
   graphicsQuality: GraphicsQuality;
-  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table';
+  radioOn: boolean;
+  radioStation: number;
+  feverMultiplier: number;
+  weather: WeatherMode;
+  isRushHour: boolean;
+  viralBoost: boolean;
+  gardenReady: boolean;
+  activeObjective: ActiveObjective;
+  completedQuests: string[];
+  activeDialogue: ActiveDialogue | null;
+  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'garden';
   nearTableIndex: number;
   daySummary: DaySummary | null;
   toast: ToastNotice | null;
@@ -321,7 +458,7 @@ export const RECIPE_LEARN_BOOK: RecipeLearnDef[] = [
   },
 ];
 
-export type StorySpeakerId = 'dad' | 'mom' | 'kid' | 'protagonist';
+export type StorySpeakerId = 'dad' | 'mom' | 'kid' | 'protagonist' | 'pa_kham' | 'bang_khom' | 'hia_tong';
 
 export interface StorySceneDef {
   chapter: string;
@@ -385,10 +522,10 @@ export const INITIAL_UPGRADES: UpgradeDef[] = [
   {
     id: 'tables',
     nameTh: 'ขยายโต๊ะไม้รับลูกค้า',
-    descTh: 'เพิ่มโต๊ะนั่งพร้อมผ้าขาวม้า (สูงสุด 4 โต๊ะ)',
+    descTh: 'เพิ่มโต๊ะนั่งและซุ้มขันโตกในสวน (สูงสุด 6 โต๊ะ)',
     cost: 160,
     level: 0,
-    maxLevel: 2,
+    maxLevel: 4,
     category: 'shop',
     icon: 'table',
   },

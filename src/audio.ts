@@ -1,11 +1,20 @@
+import { RADIO_STATIONS } from './types';
+
 /**
- * Procedural Web Audio synthesizer for Krua Isan 3D.
- * Zero external audio downloads — organic wooden mortar pok!, sizzling charcoal, brass bell, coins & dusk breeze.
+ * Procedural Web Audio synthesizer + Spatial Isan Counter Radio Player for Krua Isan 3D.
  */
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private ambienceGain: GainNode | null = null;
+  private rainGain: GainNode | null = null;
+  private radioEl: HTMLAudioElement | null = null;
+  private radioFilter: BiquadFilterNode | null = null;
+  private radioGain: GainNode | null = null;
+  private radioOn = false;
+  private radioStation = 0;
+  private radioSpatialFactor = 1.0; // 1.0 in restaurant -> 0.25 across street
+  private rainActive = false;
   private muted = false;
   private started = false;
 
@@ -28,6 +37,89 @@ export class SoundEngine {
     this.muted = muted;
     if (this.ambienceGain && this.ctx) {
       this.ambienceGain.gain.setTargetAtTime(muted ? 0 : 0.045, this.ctx.currentTime, 0.15);
+    }
+    if (this.rainGain && this.ctx) {
+      this.rainGain.gain.setTargetAtTime(!muted && this.rainActive ? 0.095 : 0, this.ctx.currentTime, 0.25);
+    }
+    if (this.radioEl) {
+      this.radioEl.muted = muted;
+    }
+    this.applyRadioSpatial();
+  }
+
+  /** Toggle / switch the 3D Isan Counter Radio station */
+  setRadio(on: boolean, stationIndex: number): void {
+    this.unlock();
+    const stIdx = ((stationIndex % RADIO_STATIONS.length) + RADIO_STATIONS.length) % RADIO_STATIONS.length;
+    const changedStation = stIdx !== this.radioStation;
+    this.radioOn = on;
+    this.radioStation = stIdx;
+
+    if (!on) {
+      if (this.radioEl) this.radioEl.pause();
+      return;
+    }
+
+    const st = RADIO_STATIONS[stIdx];
+    if (!this.radioEl) {
+      const audio = new Audio(st.url);
+      audio.loop = true;
+      audio.crossOrigin = 'anonymous';
+      audio.muted = this.muted;
+      this.radioEl = audio;
+      if (this.ctx) {
+        try {
+          const src = this.ctx.createMediaElementSource(audio);
+          const lp = this.ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.value = 18000;
+          const gain = this.ctx.createGain();
+          gain.gain.value = this.muted ? 0 : 0.34;
+          src.connect(lp);
+          lp.connect(gain);
+          gain.connect(this.ctx.destination);
+          this.radioFilter = lp;
+          this.radioGain = gain;
+        } catch {
+          audio.volume = 0.34;
+        }
+      }
+      void audio.play().catch(() => {});
+    } else {
+      if (changedStation) {
+        this.radioEl.src = st.url;
+        this.radioEl.currentTime = 0;
+      }
+      this.radioEl.muted = this.muted;
+      void this.radioEl.play().catch(() => {});
+    }
+    this.applyRadioSpatial();
+  }
+
+  /** Smoothly attenuate and muffle counter radio as chef walks across the street */
+  setRadioDistance(distMeters: number): void {
+    const f = Math.max(0.18, Math.min(1.0, 1.0 - (distMeters - 5.0) / 18.0));
+    if (Math.abs(f - this.radioSpatialFactor) < 0.02) return;
+    this.radioSpatialFactor = f;
+    this.applyRadioSpatial();
+  }
+
+  private applyRadioSpatial(): void {
+    if (!this.radioOn) return;
+    if (this.radioGain && this.radioFilter && this.ctx) {
+      const targetVol = this.muted ? 0 : 0.34 * this.radioSpatialFactor;
+      const targetFreq = 950 + this.radioSpatialFactor * 17050;
+      this.radioGain.gain.setTargetAtTime(targetVol, this.ctx.currentTime, 0.12);
+      this.radioFilter.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.12);
+    } else if (this.radioEl) {
+      this.radioEl.volume = Math.max(0, Math.min(1, 0.34 * this.radioSpatialFactor));
+    }
+  }
+
+  setRainActive(active: boolean): void {
+    this.rainActive = active;
+    if (this.rainGain && this.ctx) {
+      this.rainGain.gain.setTargetAtTime(!this.muted && active ? 0.095 : 0, this.ctx.currentTime, 0.4);
     }
   }
 
@@ -65,6 +157,22 @@ export class SoundEngine {
     filter.connect(gain);
     gain.connect(this.ctx.destination);
     src.start();
+
+    // Soft tropical rain patter on zinc roof (faded in during rain weather)
+    const rainSrc = this.ctx.createBufferSource();
+    rainSrc.buffer = this.noiseBuffer;
+    rainSrc.loop = true;
+    const rainFilter = this.ctx.createBiquadFilter();
+    rainFilter.type = 'bandpass';
+    rainFilter.frequency.value = 1850;
+    rainFilter.Q.value = 0.55;
+    const rGain = this.ctx.createGain();
+    rGain.gain.value = !this.muted && this.rainActive ? 0.095 : 0;
+    this.rainGain = rGain;
+    rainSrc.connect(rainFilter);
+    rainFilter.connect(rGain);
+    rGain.connect(this.ctx.destination);
+    rainSrc.start();
   }
 
   /** Authentic wooden pestle hitting clay mortar (โป๊ก!) */
@@ -217,5 +325,42 @@ export class SoundEngine {
     g.connect(this.ctx.destination);
     osc.start(t);
     osc.stop(t + 0.18);
+  }
+
+  playRadioClick(): void {
+    if (this.muted || !this.ctx || !this.noiseBuffer) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 2600;
+    bp.Q.value = 4.0;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.15, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.ctx.destination);
+    src.start(t);
+    src.stop(t + 0.05);
+  }
+
+  playSweetHit(): void {
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    [660, 990, 1320].forEach((f, i) => {
+      const osc = this.ctx!.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = f;
+      const g = this.ctx!.createGain();
+      g.gain.setValueAtTime(0.001, t + i * 0.025);
+      g.gain.linearRampToValueAtTime(0.11, t + i * 0.025 + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.025 + 0.22);
+      osc.connect(g);
+      g.connect(this.ctx!.destination);
+      osc.start(t + i * 0.025);
+      osc.stop(t + i * 0.025 + 0.25);
+    });
   }
 }

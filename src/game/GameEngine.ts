@@ -4,17 +4,23 @@ import {
   CharacterRig,
   CharacterStyleOptions,
   DECK_Y,
+  GARDEN_POS,
   GRILL_POS,
   IsanWorld,
   MORTAR_POS,
+  RADIO_POS,
   STATION_STAND_POS,
   STEAMER_POS,
   TABLE_POSITIONS,
 } from '../scene/IsanWorld';
 import { resolveWorldCollisions, VENUE_NAMES, VENUE_POSITIONS } from '../scene/TownDistrict';
 import {
+  ActiveDialogue,
+  ActiveObjective,
+  BusinessAct,
   CameraMode,
   CarriedDish,
+  CustomerArchetype,
   DaySummary,
   DishId,
   GamePhase,
@@ -29,6 +35,7 @@ import {
   IngredientId,
   MortarState,
   OrderSnapshot,
+  RADIO_STATIONS,
   RECIPE_LEARN_BOOK,
   RECIPES,
   ShopItemDef,
@@ -36,8 +43,10 @@ import {
   StaffDef,
   STORY_SCENES,
   ToastNotice,
+  TOWN_QUESTS,
   UpgradeDef,
   ViewPerspective,
+  WeatherMode,
 } from '../types';
 
 interface TableState {
@@ -116,6 +125,8 @@ export class GameEngine {
     targetPounds: 6,
     matchedRecipe: null,
     readyToPlate: false,
+    sweetSpotPos: 0.5,
+    sweetHits: 0,
   };
   private grillSlots: GrillSlotState[] = [
     { index: 0, dishId: 'kai_yang', state: 'empty', progress: 0 },
@@ -130,6 +141,21 @@ export class GameEngine {
   private debtPaid = 0;
   private readonly debtGoal = 1500;
   private debtCleared = false;
+  private expansionPaid = 0;
+  private readonly expansionGoal = 5000;
+
+  // Radio, Weather, Events, Garden & Town NPC Quests
+  private radioOn = false;
+  private radioStation = 0;
+  private weather: WeatherMode = 'clear';
+  private isRushHour = false;
+  private viralBoost = false;
+  private viralNextDay = false;
+  private gardenReady = true;
+  private completedQuests: string[] = [];
+  private activeDialogue: ActiveDialogue | null = null;
+  private steamTick = 0;
+  private sweetPhase = 0;
 
   private tables: TableState[] = TABLE_POSITIONS.map((_, idx) => ({
     index: idx,
@@ -232,6 +258,9 @@ export class GameEngine {
         rating: this.rating,
         debtPaid: this.debtPaid,
         debtCleared: this.debtCleared,
+        expansionPaid: this.expansionPaid,
+        completedQuests: this.completedQuests,
+        radioStation: this.radioStation,
         freshnessBonus: this.freshnessBonus,
         tipBonusExtra: this.tipBonusExtra,
         unlockedDishes: this.unlockedDishes,
@@ -256,6 +285,9 @@ export class GameEngine {
       if (typeof data.rating === 'number') this.rating = data.rating;
       if (typeof data.debtPaid === 'number') this.debtPaid = data.debtPaid;
       if (typeof data.debtCleared === 'boolean') this.debtCleared = data.debtCleared;
+      if (typeof data.expansionPaid === 'number') this.expansionPaid = data.expansionPaid;
+      if (Array.isArray(data.completedQuests)) this.completedQuests = data.completedQuests;
+      if (typeof data.radioStation === 'number') this.radioStation = data.radioStation % RADIO_STATIONS.length;
       if (typeof data.freshnessBonus === 'number') this.freshnessBonus = data.freshnessBonus;
       if (typeof data.tipBonusExtra === 'number') this.tipBonusExtra = data.tipBonusExtra;
       if (Array.isArray(data.unlockedDishes)) this.unlockedDishes = data.unlockedDishes;
@@ -312,6 +344,10 @@ export class GameEngine {
         this.spawnStaffRig(s);
       }
     }
+    if (this.debtCleared) {
+      this.world.spawnFatherNPC();
+    }
+    this.world.setGardenReady(this.gardenReady);
     this.world.updateAtmosphere(0.38);
     this.emit();
     this.lastTs = performance.now();
@@ -418,7 +454,20 @@ export class GameEngine {
   }
 
   private unlockedTableCount(): number {
-    return Math.min(4, 2 + this.getUpgradeLevel('tables'));
+    return Math.min(6, 2 + this.getUpgradeLevel('tables'));
+  }
+
+  private getFeverMultiplier(): number {
+    if (this.combo >= 8) return 1.5;
+    if (this.combo >= 5) return 1.3;
+    if (this.combo >= 3) return 1.15;
+    return 1.0;
+  }
+
+  private getBusinessAct(): BusinessAct {
+    if (this.debtCleared && this.expansionPaid >= this.expansionGoal) return 3;
+    if (this.debtCleared) return 2;
+    return 1;
   }
 
   startGame(): void {
@@ -455,8 +504,133 @@ export class GameEngine {
     this.dayTimer = 0;
     this.spawnTimer = 1.6;
     this.sound.playServeSuccess();
-    this.showToast('เปิดร้านครัวอีสานแล้ว — ช่วยกันสานต่อกิจการของพ่อ!', 'gold');
+    if (!this.radioOn && !this.sound.isMuted()) {
+      this.radioOn = true;
+      this.sound.setRadio(true, this.radioStation);
+      this.world.setRadioPlaying(true);
+    }
+    this.showToast('เปิดร้านครัวอีสานแล้ว — ฟังวิทยุอีสานและเริ่มทำจานแรกตามเป้าหมายมุมซ้ายบน!', 'gold');
     this.spawnCustomer();
+    this.emit();
+  }
+
+  toggleRadio(): void {
+    this.sound.unlock();
+    this.radioOn = !this.radioOn;
+    this.sound.playRadioClick();
+    this.sound.setRadio(this.radioOn, this.radioStation);
+    this.world.setRadioPlaying(this.radioOn);
+    const st = RADIO_STATIONS[this.radioStation];
+    this.showToast(this.radioOn ? `เปิดวิทยุ: ${st.freq} ${st.nameTh}` : 'ปิดวิทยุร้านแล้ว', this.radioOn ? 'green' : 'gold');
+    this.emit();
+  }
+
+  nextRadioStation(): void {
+    this.sound.unlock();
+    this.radioStation = (this.radioStation + 1) % RADIO_STATIONS.length;
+    this.radioOn = true;
+    this.sound.playRadioClick();
+    this.sound.setRadio(true, this.radioStation);
+    this.world.setRadioPlaying(true);
+    const st = RADIO_STATIONS[this.radioStation];
+    this.showToast(`เปลี่ยนคลื่นวิทยุ: ${st.freq} ${st.nameTh}`, 'gold');
+    this.saveState();
+    this.emit();
+  }
+
+  harvestGarden(): void {
+    this.sound.unlock();
+    if (!this.gardenReady) {
+      this.showToast('สวนครัวเก็บผลผลิตวันนี้ไปแล้ว พรุ่งนี้จะงอกใหม่!', 'gold');
+      return;
+    }
+    this.gardenReady = false;
+    this.world.setGardenReady(false);
+    this.cash += 45;
+    this.freshnessBonus = Math.min(0.85, this.freshnessBonus + 0.04);
+    this.sound.playUpgrade();
+    this.spawnPop(GARDEN_POS.clone().add(new THREE.Vector3(0, 1.1, 0)), '+฿45 ผักสดสวนครัว!');
+    this.showToast('เก็บพริกสวนและมะนาวสดฟรี! ได้โบนัสคุณภาพอาหาร +4% และประหยัดต้นทุน +฿45', 'green');
+    this.saveState();
+    this.emit();
+  }
+
+  openQuestDialogue(questId: string): void {
+    this.sound.unlock();
+    const q = TOWN_QUESTS.find((x) => x.id === questId);
+    if (!q) return;
+    const done = this.completedQuests.includes(q.id);
+    const hasDish = this.carried.some((c) => c.dishId === q.requiredDish);
+    this.activeDrawer = 'none';
+    this.activeDialogue = {
+      speakerId: q.npcId,
+      speakerName: q.npcName,
+      speakerRole: q.npcRole,
+      text: done ? q.dialogueDone : q.dialogueIntro,
+      questId: q.id,
+      canDeliver: !done && hasDish,
+      isCompleted: done,
+    };
+    this.emit();
+  }
+
+  deliverQuest(questId: string): void {
+    this.sound.unlock();
+    const q = TOWN_QUESTS.find((x) => x.id === questId);
+    if (!q || this.completedQuests.includes(q.id)) return;
+    const idx = this.carried.findIndex((c) => c.dishId === q.requiredDish);
+    if (idx === -1) {
+      this.sound.playError();
+      this.showToast(`ต้องถือ "${RECIPES[q.requiredDish].nameTh}" ไว้บนถาดเสิร์ฟก่อนนำมาส่ง`, 'terracotta');
+      return;
+    }
+    this.carried.splice(idx, 1);
+    this.syncChefTrayVisual();
+    this.completedQuests.push(q.id);
+    this.cash += q.rewardCash;
+    this.freshnessBonus = Math.min(1.0, this.freshnessBonus + q.rewardQualityBonus);
+    this.rating = Math.min(5.0, this.rating + 0.15);
+    this.sound.playServeSuccess();
+    this.activeDialogue = {
+      speakerId: q.npcId,
+      speakerName: q.npcName,
+      speakerRole: q.npcRole,
+      text: q.dialogueDone,
+      questId: q.id,
+      canDeliver: false,
+      isCompleted: true,
+    };
+    this.showToast(`ภารกิจสำเร็จ! ได้รับ ${q.rewardLabel}`, 'green');
+    this.saveState();
+    this.emit();
+  }
+
+  closeDialogue(): void {
+    this.activeDialogue = null;
+    this.emit();
+  }
+
+  payExpansionFund(amount = 500): void {
+    this.sound.unlock();
+    if (!this.debtCleared || this.expansionPaid >= this.expansionGoal) return;
+    const remaining = this.expansionGoal - this.expansionPaid;
+    const pay = Math.min(remaining, Math.min(this.cash, amount));
+    if (pay <= 0) {
+      this.sound.playError();
+      this.showToast('เงินสดยังไม่พอสำหรับสมทบทุนขยายเรือนไม้ซุ้มขันโตก', 'terracotta');
+      return;
+    }
+    this.cash -= pay;
+    this.expansionPaid += pay;
+    if (this.expansionPaid >= this.expansionGoal) {
+      this.rating = 5.0;
+      this.sound.playServeSuccess();
+      this.showToast('ครบทุน ฿5,000! ครัวอีสานก้าวสู่ตำนาน "สวนอาหารอีสานระดับอำเภอ" แล้ว!', 'green');
+    } else {
+      this.sound.playUpgrade();
+      this.showToast(`สมทบทุนขยายร้าน +฿${pay} (คงเหลือ ฿${this.expansionGoal - this.expansionPaid})`, 'gold');
+    }
+    this.saveState();
     this.emit();
   }
 
@@ -492,8 +666,9 @@ export class GameEngine {
     this.debtPaid += pay;
     if (this.debtPaid >= this.debtGoal) {
       this.debtCleared = true;
+      this.world.spawnFatherNPC();
       this.sound.playServeSuccess();
-      this.showToast('ปลดหนี้ค่ารักษาให้พ่อครบหมดแล้ว! ครัวอีสานกลับมายืนหยัดได้อีกครั้ง', 'green');
+      this.showToast('ปลดหนี้ค่ารักษาครบแล้ว! พ่อสมบูรณ์หายดีกลับมาช่วยรับแขกหน้าร้าน — เปิดองก์ที่ 2!', 'green');
     } else {
       this.sound.playUpgrade();
       this.showToast(`ส่งเงินปลดหนี้บ้าน +฿${pay} (คงเหลือ ฿${this.debtGoal - this.debtPaid})`, 'gold');
@@ -517,9 +692,26 @@ export class GameEngine {
     this.kaewTask = null;
     const kaew = this.world.staffRigs.get('kaew');
     if (kaew) kaew.target = null;
+    this.gardenReady = true;
+    this.world.setGardenReady(true);
+    this.viralBoost = this.viralNextDay;
+    this.viralNextDay = false;
+    this.isRushHour = false;
+    // Dynamic tropical weather from Day 2+ (rain boosts hot Tom Saep demand & price!)
+    const rainy = this.day >= 2 && Math.random() < 0.36;
+    this.weather = rainy ? 'rain' : 'clear';
+    this.world.setRainWeather(rainy);
+    this.sound.setRainActive(rainy);
     this.clearAllTables();
     this.sound.playUpgrade();
-    this.showToast(`เริ่มวันที่ ${this.day} ขอให้ขายดี`, 'gold');
+    this.showToast(
+      rainy
+        ? `เริ่มวันที่ ${this.day} ฝนตกพรำ — ลูกค้าอยากซดต้มแซ่บหม้อดิน (ราคาพุ่ง +45%!)`
+        : this.viralBoost
+        ? `เริ่มวันที่ ${this.day} กระแสไวรัล! รีวิวจากนักชิมทำลูกค้าแห่เข้าร้านและทิปพุ่ง!`
+        : `เริ่มวันที่ ${this.day} ขอให้ขายดี — ผักสวนครัวข้างร้านงอกใหม่แล้ว!`,
+      'gold'
+    );
     this.spawnCustomer();
     this.emit();
   }
@@ -600,6 +792,10 @@ export class GameEngine {
       this.setCameraMode('grill');
     } else if (this.nearStation === 'steamer') {
       this.pickupStickyRice();
+    } else if (this.nearStation === 'radio') {
+      this.toggleRadio();
+    } else if (this.nearStation === 'garden') {
+      this.harvestGarden();
     } else if (this.nearStation === 'table' && this.nearTableIndex >= 0) {
       this.interactTable(this.nearTableIndex);
     }
@@ -764,9 +960,16 @@ export class GameEngine {
       this.plateMortar();
       return;
     }
-    const power = 1 + this.getUpgradeLevel('mortar_stone') * 0.45 + (this.isStaffHired('bua') ? 0.5 : 0);
+    const inSweet = this.mortar.sweetSpotPos >= 0.36 && this.mortar.sweetSpotPos <= 0.64;
+    const basePower = 1 + this.getUpgradeLevel('mortar_stone') * 0.45 + (this.isStaffHired('bua') ? 0.5 : 0);
+    const power = inSweet ? basePower * 1.55 : basePower;
+    if (inSweet) {
+      this.mortar.sweetHits = Math.min(4, this.mortar.sweetHits + 1);
+      this.sound.playSweetHit();
+      this.spawnPop(MORTAR_POS.clone().add(new THREE.Vector3(0, 0.48, 0)), 'ตำนัวเป๊ะ!');
+    }
     this.mortar.pounds = Math.min(this.mortar.targetPounds, this.mortar.pounds + power);
-    this.sound.playMortarPound(0.95 + Math.random() * 0.15);
+    this.sound.playMortarPound(inSweet ? 1.25 : 0.95 + Math.random() * 0.15);
     this.world.triggerPestlePound();
     if (this.mortar.pounds >= this.mortar.targetPounds) {
       this.mortar.readyToPlate = true;
@@ -787,6 +990,8 @@ export class GameEngine {
       targetPounds: 6,
       matchedRecipe: null,
       readyToPlate: false,
+      sweetSpotPos: 0.5,
+      sweetHits: 0,
     };
     this.world.clearMortarVisual();
     this.emit();
@@ -805,12 +1010,16 @@ export class GameEngine {
       this.showToast('ถาดเสิร์ฟเต็มแล้ว (สูงสุด 3 จาน) นำไปเสิร์ฟก่อน', 'terracotta');
       return;
     }
-    const quality = 1.0 + this.getUpgradeLevel('mortar_stone') * 0.2 + (this.isStaffHired('bua') ? 0.15 : 0);
+    const sweetBonus = this.mortar.sweetHits * 0.08;
+    const quality = 1.0 + this.getUpgradeLevel('mortar_stone') * 0.2 + (this.isStaffHired('bua') ? 0.15 : 0) + sweetBonus;
     const dishId = this.mortar.matchedRecipe;
     this.carried.push({ dishId, quality });
     this.syncChefTrayVisual();
     this.sound.playPlate();
-    this.spawnPop(MORTAR_POS.clone().add(new THREE.Vector3(0, 0.45, 0)), `ได้${RECIPES[dishId].shortTh}`);
+    this.spawnPop(
+      MORTAR_POS.clone().add(new THREE.Vector3(0, 0.45, 0)),
+      sweetBonus >= 0.16 ? `ตำนัวระดับเชฟ!` : `ได้${RECIPES[dishId].shortTh}`
+    );
     this.resetMortar();
     // Cancel any leftover walk target so chef stays put after plating!
     this.world.chef.target = null;
@@ -901,13 +1110,37 @@ export class GameEngine {
     }
 
     if (t.status === 'waiting' && t.order) {
-      const idx = this.carried.findIndex((c) => c.dishId === t.order!.dishId);
-      if (idx === -1) {
+      // Support serving EITHER main dish OR extra family-set dish!
+      const mainIdx = this.carried.findIndex((c) => c.dishId === t.order!.dishId);
+      const extraIdx = t.order.extraDishId ? this.carried.findIndex((c) => c.dishId === t.order!.extraDishId) : -1;
+      if (mainIdx === -1 && extraIdx === -1) {
         this.sound.playError();
-        this.showToast(`ลูกค้าต้องการ ${RECIPES[t.order.dishId].nameTh}`, 'terracotta');
+        const need = t.order.extraDishId
+          ? `${RECIPES[t.order.dishId].shortTh} และ ${RECIPES[t.order.extraDishId].shortTh}`
+          : RECIPES[t.order.dishId].nameTh;
+        this.showToast(`ลูกค้าต้องการ ${need}`, 'terracotta');
         return;
       }
-      const dish = this.carried.splice(idx, 1)[0];
+      if (t.order.extraDishId) {
+        const useExtra = mainIdx === -1;
+        const dish = this.carried.splice(useExtra ? extraIdx : mainIdx, 1)[0];
+        this.syncChefTrayVisual();
+        if (useExtra) {
+          t.order.extraDishId = undefined;
+        } else {
+          t.order.dishId = t.order.extraDishId;
+          t.order.extraDishId = undefined;
+        }
+        // Keep waiting with refreshed patience bonus for the second dish of the family set!
+        t.order.patience = Math.min(1, t.order.patience + 0.32);
+        const tv = this.world.tableVisuals[t.index];
+        tv.dishGroup.add(this.world.createDishMesh(dish.dishId));
+        this.sound.playPlate();
+        this.spawnPop(TABLE_POSITIONS[t.index].clone().add(new THREE.Vector3(0, 1.35, 0)), `เสิร์ฟ 1/2 เหลือ ${RECIPES[t.order.dishId].shortTh}`);
+        this.emit();
+        return;
+      }
+      const dish = this.carried.splice(mainIdx, 1)[0];
       this.syncChefTrayVisual();
       this.completeOrder(t, dish.quality);
     }
@@ -915,18 +1148,31 @@ export class GameEngine {
 
   private completeOrder(t: TableState, quality: number): void {
     if (!t.order) return;
-    const recipe = RECIPES[t.order.dishId];
+    const ord = t.order;
+    const recipe = RECIPES[ord.dishId];
     const signBonus = 1 + this.getUpgradeLevel('signage') * 0.14;
     const tableCraftBonus = this.getUpgradeLevel('table_craft') * 0.12;
     const prepBonus = this.getUpgradeLevel('prep_station') * 0.10;
     const steamerBonus = recipe.category === 'steamer' ? this.getUpgradeLevel('steamer_pro') * 0.18 : 0;
+    const rainSoupBonus = this.weather === 'rain' && ord.dishId === 'tom_saep' ? 0.45 : 0;
+    const feverMult = this.getFeverMultiplier();
+    const dadBonus = this.debtCleared ? 0.12 : 0;
+    const archPriceMult = ord.archetype === 'family' ? 1.55 : ord.archetype === 'foodie' ? 1.35 : 1.0;
+
     const price = Math.round(
-      recipe.price * quality * (signBonus + tableCraftBonus + prepBonus + steamerBonus) * (1 + this.freshnessBonus)
+      recipe.price *
+        quality *
+        (signBonus + tableCraftBonus + prepBonus + steamerBonus + rainSoupBonus + dadBonus) *
+        (1 + this.freshnessBonus) *
+        feverMult *
+        archPriceMult
     );
     const lanternTip = this.getUpgradeLevel('lanterns') * 0.10;
     const coolerTip = this.getUpgradeLevel('water_cooler') * 0.04;
     const buaTip = this.isStaffHired('bua') ? 0.25 : 0;
-    const tipRatio = Math.max(0.05, t.order.patience * 0.35 + lanternTip + coolerTip + buaTip + this.tipBonusExtra);
+    const workerFastTip = ord.archetype === 'worker' && ord.patience > 0.5 ? 0.45 : 0;
+    const viralTip = this.viralBoost ? 0.20 : 0;
+    const tipRatio = Math.max(0.05, ord.patience * 0.35 + lanternTip + coolerTip + buaTip + workerFastTip + viralTip + this.tipBonusExtra);
     const tip = Math.round(price * tipRatio);
 
     this.cash += price + tip;
@@ -934,20 +1180,31 @@ export class GameEngine {
     this.tipsToday += tip;
     this.servedToday += 1;
     this.combo += 1;
-    this.rating = Math.min(5.0, this.rating + 0.04);
+    this.rating = Math.min(5.0, this.rating + (ord.archetype === 'foodie' ? 0.22 : 0.04));
+
+    if (ord.archetype === 'foodie') {
+      this.viralNextDay = true;
+      this.showToast('นักชิมประทับใจมาก! รีวิวร้านช่วยปลุกกระแสไวรัลในวันพรุ่งนี้!', 'green');
+    } else if (this.combo === 3 || this.combo === 5 || this.combo === 8) {
+      this.sound.playSweetHit();
+      this.showToast(`มือทองไฟลุก! คอมโบ ${this.combo} จานติด — คูณรายได้ x${this.getFeverMultiplier().toFixed(2)}!`, 'green');
+    }
 
     // Put plated dish on the table!
     const tv = this.world.tableVisuals[t.index];
     while (tv.dishGroup.children.length > 0) tv.dishGroup.remove(tv.dishGroup.children[0]);
-    tv.dishGroup.add(this.world.createDishMesh(t.order.dishId));
+    tv.dishGroup.add(this.world.createDishMesh(ord.dishId));
 
-    t.order.served = true;
+    ord.served = true;
     t.order = null;
     t.status = 'eating';
     t.eatTimer = 7.5 + Math.random() * 2.5;
 
     this.sound.playServeSuccess();
-    this.spawnPop(TABLE_POSITIONS[t.index].clone().add(new THREE.Vector3(0, 1.35, 0)), `+฿${price + tip}`);
+    this.spawnPop(
+      TABLE_POSITIONS[t.index].clone().add(new THREE.Vector3(0, 1.35, 0)),
+      feverMult > 1 ? `+฿${price + tip} (x${feverMult.toFixed(2)})` : `+฿${price + tip}`
+    );
     this.emit();
   }
 
@@ -1060,11 +1317,29 @@ export class GameEngine {
     if (open.length === 0) return;
     const table = open[Math.floor(Math.random() * open.length)];
 
-    // Menu pool includes any unlocked dishes from the Wet Market!
+    // Menu pool includes any unlocked dishes from the Wet Market! Rain doubles demand for hot Tom Saep!
     const menu = this.unlockedDishes;
-    const dishId = menu[Math.floor(Math.random() * menu.length)];
+    let dishId = menu[Math.floor(Math.random() * menu.length)];
+    if (this.weather === 'rain' && menu.includes('tom_saep') && Math.random() < 0.45) {
+      dishId = 'tom_saep';
+    }
+
+    // Varied Customer Archetypes for dynamic excitement & tips!
+    let archetype: CustomerArchetype = 'regular';
+    const roll = Math.random();
+    if (this.day >= 1 && this.servedToday >= 2 && roll < 0.14) archetype = 'foodie';
+    else if (this.servedToday >= 1 && roll < 0.34) archetype = 'worker';
+    else if (this.servedToday >= 2 && roll < 0.52) archetype = 'family';
+
+    let extraDishId: DishId | undefined;
+    if (archetype === 'family') {
+      const others = menu.filter((d) => d !== dishId);
+      extraDishId = others.length > 0 ? others[Math.floor(Math.random() * others.length)] : 'khao_niao';
+    }
+
     const patienceBonus = this.getUpgradeLevel('lanterns') * 8 + this.getUpgradeLevel('water_cooler') * 7;
-    const maxPatience = 46 + patienceBonus;
+    const basePatience = archetype === 'worker' ? 35 : archetype === 'family' ? 56 : 46;
+    const maxPatience = basePatience + patienceBonus;
 
     const id = `ord_${this.nextId++}`;
     const shirts = ['#426378', '#8c4f3a', '#4d6b47', '#9e7c44', '#6b4f6b', '#525252', '#2f6d6a', '#a85a4c'];
@@ -1073,10 +1348,10 @@ export class GameEngine {
     const hairs: ('short' | 'bun' | 'bob' | 'cap' | 'ngob')[] = ['short', 'bun', 'bob', 'cap', 'ngob'];
     const hairColors = ['#181310', '#2e1e16', '#3d2a1e', '#4c4947', '#1c1816'];
     const hatColors = ['#26456b', '#7a3428', '#33593a', '#524438'];
-    const hairChoice = hairs[Math.floor(Math.random() * hairs.length)];
+    const hairChoice = archetype === 'foodie' ? 'cap' : hairs[Math.floor(Math.random() * hairs.length)];
     const isShortLike = hairChoice === 'short' || hairChoice === 'cap' || hairChoice === 'ngob';
     const rig = this.world.createCharacter(
-      shirts[Math.floor(Math.random() * shirts.length)],
+      archetype === 'foodie' ? '#c97e2a' : shirts[Math.floor(Math.random() * shirts.length)],
       '#d9cbb8',
       hairColors[Math.floor(Math.random() * hairColors.length)],
       false,
@@ -1086,11 +1361,11 @@ export class GameEngine {
         skinColor: skins[Math.floor(Math.random() * skins.length)],
         pantsColor: pants[Math.floor(Math.random() * pants.length)],
         heightScale: 0.93 + Math.random() * 0.12,
-        glasses: Math.random() < 0.34,
+        glasses: archetype === 'foodie' ? true : Math.random() < 0.34,
         mustache: isShortLike && Math.random() < 0.36,
-        bag: !isShortLike && Math.random() < 0.45,
+        bag: archetype === 'foodie' || (!isShortLike && Math.random() < 0.45),
         scarf: Math.random() < 0.18,
-        hatColor: hatColors[Math.floor(Math.random() * hatColors.length)],
+        hatColor: archetype === 'foodie' ? '#b83c28' : hatColors[Math.floor(Math.random() * hatColors.length)],
         faceScale: [0.94 + Math.random() * 0.14, 0.95 + Math.random() * 0.11, 0.95 + Math.random() * 0.10],
         torsoWidth: 0.92 + Math.random() * 0.17,
       }
@@ -1107,10 +1382,15 @@ export class GameEngine {
       id,
       tableIndex: table.index,
       dishId,
+      extraDishId,
+      archetype,
       patience: 1.0,
       maxPatience,
       served: false,
     };
+    if (archetype === 'foodie') {
+      this.showToast(`นักชิมรีวิวร้านมานั่งโต๊ะ ${table.index + 1}! เสิร์ฟดีๆ จะได้กระแสไวรัล!`, 'gold');
+    }
     this.emit();
   }
 
@@ -1219,11 +1499,16 @@ export class GameEngine {
       false
     );
     if (stHits.length > 0) {
-      const kind = stHits[0].object.userData.station as 'mortar' | 'grill' | 'steamer';
+      const kind = stHits[0].object.userData.station as 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden';
+      if (kind === 'radio') {
+        this.toggleRadio();
+        return;
+      }
       const stand = STATION_STAND_POS[kind].clone();
       this.world.chef.target = stand;
       this.pendingAction = () => {
         if (kind === 'steamer') this.pickupStickyRice();
+        else if (kind === 'garden') this.harvestGarden();
         else this.setCameraMode(kind);
       };
       return;
@@ -1290,9 +1575,15 @@ export class GameEngine {
       return;
     }
 
+    if (e.code === 'KeyR' && !e.repeat && this.cameraMode === 'overview') {
+      this.nextRadioStation();
+      return;
+    }
+
     if (e.code === 'Escape' && !e.repeat) {
       this.clearAllInputs();
-      if (this.activeDrawer !== 'none') this.activeDrawer = 'none';
+      if (this.activeDialogue) this.activeDialogue = null;
+      else if (this.activeDrawer !== 'none') this.activeDrawer = 'none';
       else if (this.cameraMode !== 'overview') this.cameraMode = 'overview';
       this.emit();
       return;
@@ -1543,6 +1834,8 @@ export class GameEngine {
     if (p.distanceTo(STATION_STAND_POS.mortar) < 0.85) this.nearStation = 'mortar';
     else if (p.distanceTo(STATION_STAND_POS.grill) < 0.85) this.nearStation = 'grill';
     else if (p.distanceTo(STATION_STAND_POS.steamer) < 0.85) this.nearStation = 'steamer';
+    else if (p.distanceTo(STATION_STAND_POS.radio) < 0.92) this.nearStation = 'radio';
+    else if (p.distanceTo(GARDEN_POS) < 2.1 && this.gardenReady) this.nearStation = 'garden';
     else {
       let found = -1;
       for (const t of this.tables) {
@@ -1557,10 +1850,141 @@ export class GameEngine {
     }
   }
 
+  /** Computes clear moment-to-moment next objective & positions the 3D Golden Guiding Beacon */
+  private computeActiveObjective(): ActiveObjective {
+    // 1. If carrying a dish that matches a waiting table -> highlight that table immediately!
+    for (const t of this.tables) {
+      if (t.status === 'waiting' && t.order) {
+        const match = this.carried.some((c) => c.dishId === t.order!.dishId || (t.order!.extraDishId && c.dishId === t.order!.extraDishId));
+        if (match) {
+          const tp = TABLE_POSITIONS[t.index];
+          return {
+            step: 3,
+            titleTh: `เสิร์ฟอาหารที่โต๊ะ ${t.index + 1}`,
+            hintTh: `เดินไปที่โต๊ะ ${t.index + 1} แล้วกด E หรือคลิกที่โต๊ะ`,
+            targetKind: 'table',
+            targetPos: [tp.x, DECK_Y, tp.z + 0.65],
+          };
+        }
+      }
+    }
+
+    // 2. If inside Mortar close-up -> guide exact step
+    if (this.cameraMode === 'mortar') {
+      if (this.mortar.readyToPlate) {
+        return {
+          step: 2,
+          titleTh: 'กด "จัดจาน" เพื่อนำขึ้นถาดเสิร์ฟ',
+          hintTh: 'กดปุ่มสีเขียว จัดจาน ด้านล่าง',
+          targetKind: 'mortar',
+        };
+      }
+      if (this.mortar.ingredientsAdded.length === 0) {
+        return {
+          step: 1,
+          titleTh: 'เลือกสูตรด่วน หรือหยิบวัตถุดิบลงครก',
+          hintTh: 'กดปุ่มสูตรมุมบนซ้าย หรือคลิกถ้วยวัตถุดิบรอบครก',
+          targetKind: 'mortar',
+        };
+      }
+      return {
+        step: 2,
+        titleTh: 'กด "ตำครก" ให้ตรงแถบสีทอง (ตำนัวเป๊ะ!)',
+        hintTh: 'กด Space หรือปุ่มตำครกตอนเข็มผ่านโซนทองจะได้โบนัสราคา!',
+        targetKind: 'mortar',
+      };
+    }
+
+    // 3. If any table is waiting -> guide directly to the exact cooking station for that dish!
+    const waiting = this.tables.find((t) => t.status === 'waiting' && t.order);
+    if (waiting && waiting.order) {
+      const rec = RECIPES[waiting.order.dishId];
+      if (rec.category === 'mortar') {
+        return {
+          step: 1,
+          titleTh: `ทำ "${rec.shortTh}" ให้โต๊ะ ${waiting.index + 1}`,
+          hintTh: 'คลิกที่ครกส้มตำ หรือกดปุ่ม ครก ด้านล่าง',
+          targetKind: 'mortar',
+          targetPos: [STATION_STAND_POS.mortar.x, DECK_Y, STATION_STAND_POS.mortar.z],
+        };
+      }
+      if (rec.category === 'grill') {
+        return {
+          step: 1,
+          titleTh: `ปิ้ง "${rec.shortTh}" ให้โต๊ะ ${waiting.index + 1}`,
+          hintTh: 'คลิกเตาปิ้งย่าง (ฝั่งซ้าย) แล้วรอสุกสีทอง',
+          targetKind: 'grill',
+          targetPos: [STATION_STAND_POS.grill.x, DECK_Y, STATION_STAND_POS.grill.z],
+        };
+      }
+      return {
+        step: 1,
+        titleTh: `หยิบ "${rec.shortTh}" ให้โต๊ะ ${waiting.index + 1}`,
+        hintTh: 'คลิกที่หม้อนึ่ง (ฝั่งขวา) หรือกดปุ่มข้าวเหนียว',
+        targetKind: 'steamer',
+        targetPos: [STATION_STAND_POS.steamer.x, DECK_Y, STATION_STAND_POS.steamer.z],
+      };
+    }
+
+    // 4. Dirty table waiting to be cleared
+    const dirty = this.tables.find((t) => t.status === 'dirty');
+    if (dirty) {
+      const tp = TABLE_POSITIONS[dirty.index];
+      return {
+        step: 4,
+        titleTh: `เก็บจานที่โต๊ะ ${dirty.index + 1}`,
+        hintTh: 'คลิกที่โต๊ะหรือเดินใกล้กด E เพื่อเปิดรับลูกค้ารายถัดไป',
+        targetKind: 'table',
+        targetPos: [tp.x, DECK_Y, tp.z + 0.65],
+      };
+    }
+
+    // 5. Backyard Herb Garden ready to harvest!
+    if (this.gardenReady && this.servedToday >= 1) {
+      return {
+        step: 5,
+        titleTh: 'เก็บผักสวนครัวหลังร้าน (ฟรี +฿45)',
+        hintTh: 'เดินไปแปลงผักด้านซ้ายของร้านเพื่อรับผักสดและเพิ่มคุณภาพอาหาร',
+        targetKind: 'garden',
+        targetPos: [GARDEN_POS.x, 0.05, GARDEN_POS.z],
+      };
+    }
+
+    // 6. Debt payoff / Business Act milestone!
+    if (!this.debtCleared && this.cash >= 300) {
+      return {
+        step: 6,
+        titleTh: `ส่งเงินปลดหนี้ให้พ่อ (${this.debtPaid}/${this.debtGoal} บาท)`,
+        hintTh: 'เปิด "สมุดสูตร" เพื่อส่งเงินค่ารักษา ฿300 หรือฝึกเมนูใหม่',
+        targetKind: 'debt',
+      };
+    }
+    if (this.completedQuests.length < TOWN_QUESTS.length && this.servedToday >= 2) {
+      return {
+        step: 7,
+        titleTh: 'ทำภารกิจชาวตลาด แลกวัตถุดิบระดับตำนาน',
+        hintTh: 'กดเมนู "ภารกิจ" หรือเดินข้ามทางม้าลายไปคุยกับแม่ค้าตลาดสด',
+        targetKind: 'market',
+      };
+    }
+    return {
+      step: 8,
+      titleTh: this.debtCleared ? 'ขยายกิจการเรือนไม้ซุ้มขันโตก (องก์ ๒)' : 'ทำอาหารเสิร์ฟสะสมเงินปลดหนี้ให้พ่อ',
+      hintTh: 'รักษาคอมโบ 3+ จานติดเพื่อเปิดโหมดมือทองไฟลุก และลองเปิดวิทยุอีสาน!',
+      targetKind: 'none',
+    };
+  }
+
   private emit(): void {
     const orders = this.tables
       .filter((t) => t.status === 'waiting' && t.order)
       .map((t) => ({ ...t.order! }));
+    const activeObjective = this.computeActiveObjective();
+    this.world.setObjectiveBeacon(
+      this.phase === 'playing' && this.cameraMode === 'overview' && activeObjective.targetPos
+        ? activeObjective.targetPos
+        : null
+    );
 
     this.onSnapshot({
       phase: this.phase,
@@ -1587,6 +2011,9 @@ export class GameEngine {
       debtPaid: this.debtPaid,
       debtGoal: this.debtGoal,
       debtCleared: this.debtCleared,
+      businessAct: this.getBusinessAct(),
+      expansionPaid: this.expansionPaid,
+      expansionGoal: this.expansionGoal,
       shopOpen: this.shopOpen,
       freshnessBonus: this.freshnessBonus,
       shopItems: this.shopItems.map((i) => ({ ...i })),
@@ -1596,6 +2023,16 @@ export class GameEngine {
       nearVenue: this.nearVenue,
       muted: this.sound.isMuted(),
       graphicsQuality: this.graphicsQuality,
+      radioOn: this.radioOn,
+      radioStation: this.radioStation,
+      feverMultiplier: this.getFeverMultiplier(),
+      weather: this.weather,
+      isRushHour: this.isRushHour,
+      viralBoost: this.viralBoost,
+      gardenReady: this.gardenReady,
+      activeObjective,
+      completedQuests: [...this.completedQuests],
+      activeDialogue: this.activeDialogue,
       nearStation: this.nearStation,
       nearTableIndex: this.nearTableIndex,
       daySummary: this.daySummary,
@@ -1618,7 +2055,11 @@ export class GameEngine {
         ['st_mortar', MORTAR_POS.clone().add(new THREE.Vector3(0, 0.44, 0.25)), 'ครกส้มตำ'],
         ['st_grill', GRILL_POS.clone().add(new THREE.Vector3(0, 0.56, 0.2)), 'เตาปิ้งย่าง'],
         ['st_steamer', STEAMER_POS.clone().add(new THREE.Vector3(0, 0.62, 0.2)), 'ข้าวเหนียว'],
+        ['st_radio', RADIO_POS.clone().add(new THREE.Vector3(0, 0.42, 0.1)), this.radioOn ? `วิทยุ ${RADIO_STATIONS[this.radioStation].freq}` : 'วิทยุ (ปิด)'],
       ];
+      if (this.gardenReady) {
+        stations.push(['st_garden', GARDEN_POS.clone().add(new THREE.Vector3(0, 1.0, 0)), 'สวนครัว (เก็บฟรี)']);
+      }
       for (const [key, pos, label] of stations) {
         const p = this.world.projectToScreen(pos);
         labels.push({ key, kind: 'station', label, ...p });
@@ -1780,11 +2221,32 @@ export class GameEngine {
       this.updateGrill(dt);
       this.updateStaffAI(dt);
 
+      // Oscillate Mortar Rhythm Sweet-Spot bar while player is at the mortar
+      if (this.cameraMode === 'mortar' && !this.mortar.readyToPlate) {
+        this.sweetPhase += dt * 3.1;
+        this.mortar.sweetSpotPos = 0.5 + Math.sin(this.sweetPhase) * 0.46;
+      }
+
+      // Spatial distance attenuation for the 3D Counter Radio!
+      this.sound.setRadioDistance(this.world.chef.pos.distanceTo(RADIO_POS));
+
+      // Mid-day Rush Hour Wave (50%..78% of day shift)
+      const dayFrac = this.dayTimer / this.dayDuration;
+      const rushNow = dayFrac >= 0.48 && dayFrac <= 0.78 && this.shopOpen;
+      if (rushNow && !this.isRushHour) {
+        this.isRushHour = true;
+        this.showToast('ช่วงพีคคนแน่นร้าน (Rush Hour)! เสิร์ฟรัวๆ เก็บคอมโบได้เลย!', 'terracotta');
+      } else if (!rushNow && this.isRushHour) {
+        this.isRushHour = false;
+      }
+
       // Customer spawner (pauses cleanly when player closes shop to go shopping!)
       if (this.shopOpen) {
+        const rushBonus = this.isRushHour ? 2.2 : 0;
+        const viralFast = this.viralBoost ? 1.3 : 0;
         const spawnInterval = Math.max(
-          4.2,
-          10.5 - this.getUpgradeLevel('signage') * 1.4 - this.getUpgradeLevel('fan_breeze') * 0.6 - this.day * 0.45
+          3.4,
+          10.5 - this.getUpgradeLevel('signage') * 1.4 - this.getUpgradeLevel('fan_breeze') * 0.6 - this.day * 0.45 - rushBonus - viralFast
         );
         this.spawnTimer -= dt;
         if (this.spawnTimer <= 0) {
@@ -1792,6 +2254,11 @@ export class GameEngine {
           this.spawnCustomer();
         }
       }
+
+      // Periodic steam rising from served hot dishes on dining tables
+      this.steamTick += dt;
+      const doSteam = this.steamTick >= 0.55;
+      if (doSteam) this.steamTick = 0;
 
       // Update seated customers & patience (slowed cleanly by Water Cooler, Fan & Table Comfort!)
       const patienceDrainMult = Math.max(
@@ -1805,12 +2272,22 @@ export class GameEngine {
         if (t.customerRig) {
           const seated = this.updateCharacter(t.customerRig, dt, 2.2);
           if (seated) {
-            // Smoothly seat customer facing the dining table! (CharBody baseBodyY = 0.88m)
+            // Smoothly seat customer facing the dining table + expressive idle/waiting gestures!
             t.customerRig.root.rotation.y = THREE.MathUtils.lerp(t.customerRig.root.rotation.y, Math.PI, 0.14);
             t.customerRig.body.position.y = THREE.MathUtils.lerp(t.customerRig.body.position.y, t.customerRig.baseBodyY - 0.24, 0.16);
             t.customerRig.leftLeg.rotation.x = THREE.MathUtils.lerp(t.customerRig.leftLeg.rotation.x, -1.35, 0.18);
             t.customerRig.rightLeg.rotation.x = THREE.MathUtils.lerp(t.customerRig.rightLeg.rotation.x, -1.35, 0.18);
+            if (t.status === 'waiting' && t.order && t.order.patience < 0.38) {
+              // Impatient customer gently waves right arm to catch chef's eye!
+              t.customerRig.rightArm.rotation.x = -1.65 + Math.sin(this.dayTimer * 10 + t.index) * 0.35;
+            } else if (t.status === 'eating') {
+              // Eating happy gentle motion
+              t.customerRig.rightArm.rotation.x = -0.85 + Math.sin(this.dayTimer * 6 + t.index) * 0.28;
+            }
           }
+        }
+        if (t.status === 'eating' && doSteam) {
+          this.world.spawnTableSteam(TABLE_POSITIONS[t.index]);
         }
         if (t.status === 'waiting' && t.order) {
           t.order.patience = Math.max(0, t.order.patience - (dt * patienceDrainMult) / t.order.maxPatience);
