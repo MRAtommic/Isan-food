@@ -42,6 +42,7 @@ import {
   GraphicsQuality,
   GrillSlotState,
   HomeMiniGameState,
+  RivalDuelState,
   INGREDIENT_MAP,
   INGREDIENTS,
   INITIAL_SHOP_ITEMS,
@@ -177,6 +178,21 @@ export class GameEngine {
   private delivery: DeliveryMission | null = null;
   private deliveryCooldown = 16;
   private deliveriesDone = 0;
+  private championWins = 0;
+  private duel: RivalDuelState = {
+    active: false,
+    rivalName: 'เชฟเก่ง (แชมป์ส้มตำอำเภอ)',
+    playerScore: 0,
+    rivalScore: 0,
+    targetScore: 100,
+    timeLeft: 25,
+    cursor: 0.5,
+    dir: 1,
+    zoneStart: 0.36,
+    zoneEnd: 0.64,
+    streak: 0,
+    lastCallout: '',
+  };
   private grillSlots: GrillSlotState[] = [
     { index: 0, dishId: 'kai_yang', state: 'empty', progress: 0 },
     { index: 1, dishId: 'kai_yang', state: 'empty', progress: 0 },
@@ -1022,6 +1038,8 @@ export class GameEngine {
       this.startTakrawMiniGame();
     } else if (this.nearStation === 'delivery_target') {
       this.completeVillageDelivery();
+    } else if (this.nearStation === 'bike') {
+      this.toggleRideMotorbike();
     } else if (this.nearStation === 'home') {
       this.setDrawer('home');
     } else if (this.nearStation === 'table' && this.nearTableIndex >= 0) {
@@ -1217,6 +1235,132 @@ export class GameEngine {
     this.sound.unlock();
     this.sprinting = !this.sprinting;
     this.showToast(this.sprinting ? 'โหมดวิ่งไว! กด WASD หรือจอยสติ๊กวิ่งส่งของรอบหมู่บ้านได้เลย' : 'กลับสู่ความเร็วเดินปกติ', 'gold');
+    this.emit();
+  }
+
+  toggleRideMotorbike(): void {
+    this.sound.unlock();
+    if (this.phase !== 'playing') return;
+    this.clearAllInputs();
+    this.cameraMode = 'overview';
+    this.activeDrawer = 'none';
+    const bike = this.world.motorbike;
+    if (bike.riding) {
+      bike.riding = false;
+      bike.speed = 0;
+      this.world.chef.pos.set(bike.pos.x - Math.cos(bike.yaw) * 1.1, this.world.groundYAt(bike.pos.x, bike.pos.z), bike.pos.z + Math.sin(bike.yaw) * 1.1);
+      this.world.chef.root.position.copy(this.world.chef.pos);
+      this.world.chef.root.rotation.y = bike.yaw;
+      this.sound.playPlate();
+      this.showToast('จอดมอเตอร์ไซค์ซาเล้งเรียบร้อยแล้ว', 'gold');
+    } else {
+      bike.riding = true;
+      this.inHome = false;
+      this.viewPerspective = 'tp';
+      this.sound.playHorn();
+      this.showToast('ขึ้นซาเล้งส้มตำแล้ว! ใช้ WASD / จอยสติ๊กขับซิ่งทั่วหมู่บ้าน · กด H บีบแตร · กด F ลงรถ', 'green');
+    }
+    this.emit();
+  }
+
+  honkMotorbike(): void {
+    this.sound.unlock();
+    this.sound.playHorn();
+    const dog = this.world.village.petNearestDog(this.world.motorbike.pos, 6.5);
+    if (dog) {
+      this.spawnPop(dog.root.position.clone().add(new THREE.Vector3(0, 1.0, 0)), `${dog.name}: บ๊อกๆ!`, false);
+    }
+    this.spawnPop(this.world.motorbike.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 'ปิ๊นๆ! ซาเล้งส้มตำมาแล้ว!', false);
+  }
+
+  startRivalDuel(): void {
+    this.sound.unlock();
+    if (this.phase !== 'playing') return;
+    this.clearAllInputs();
+    this.activeDrawer = 'none';
+    if (this.world.motorbike.riding) this.world.motorbike.riding = false;
+    this.cameraMode = 'mortar';
+    this.duel = {
+      active: true,
+      rivalName: 'เชฟเก่ง (แชมป์ส้มตำอำเภอ)',
+      playerScore: 0,
+      rivalScore: 0,
+      targetScore: 100,
+      timeLeft: 25,
+      cursor: 0.15,
+      dir: 1,
+      zoneStart: 0.37,
+      zoneEnd: 0.63,
+      streak: 0,
+      lastCallout: 'กด "ตำสู้!" หรือ Spacebar ให้ตรงแถบทองเพื่อเร่งครกไฟลุก x3!',
+    };
+    this.sound.playServeSuccess();
+    this.showToast('ศึกดวลตำส้มตำงานวัดเริ่มแล้ว! เอาชนะเชฟเก่งให้ได้ภายใน 25 วินาที!', 'gold');
+    this.emit();
+  }
+
+  hitDuelPound(): void {
+    this.sound.unlock();
+    if (!this.duel.active) return;
+    const hit = this.duel.cursor >= this.duel.zoneStart && this.duel.cursor <= this.duel.zoneEnd;
+    this.world.triggerPestlePound();
+    if (hit) {
+      this.duel.streak += 1;
+      const mult = this.duel.streak >= 5 ? 3 : this.duel.streak >= 3 ? 2 : 1;
+      const pts = 7 * mult;
+      this.duel.playerScore = Math.min(this.duel.targetScore, this.duel.playerScore + pts);
+      this.sound.playSweetHit();
+      this.world.spawnCoinBurst(MORTAR_POS, 5);
+      this.duel.lastCallout =
+        mult === 3
+          ? `ครกไฟลุก x3!! (+${pts} แต้ม · คอมโบ ${this.duel.streak}!)`
+          : mult === 2
+          ? `ตำนัวติดไฟ x2! (+${pts} แต้ม · คอมโบ ${this.duel.streak})`
+          : `จังหวะเป๊ะ! (+${pts} แต้ม)`;
+      // Shift target zone for rhythmic excitement
+      const w = Math.max(0.18, 0.26 - this.duel.streak * 0.012);
+      this.duel.zoneStart = 0.14 + Math.random() * (0.72 - w);
+      this.duel.zoneEnd = this.duel.zoneStart + w;
+    } else {
+      this.duel.streak = 0;
+      this.duel.playerScore = Math.min(this.duel.targetScore, this.duel.playerScore + 2);
+      this.sound.playMortarPound(0.6);
+      this.duel.lastCallout = 'พลาดแถบทอง (+2 แต้ม) รอจังหวะแล้วฟาดใหม่!';
+    }
+    if (this.duel.playerScore >= this.duel.targetScore) {
+      this.finishRivalDuel(true);
+    }
+    this.emit();
+  }
+
+  private finishRivalDuel(won: boolean): void {
+    this.duel.active = false;
+    this.cameraMode = 'overview';
+    if (won) {
+      this.championWins += 1;
+      const prize = 450 + this.championWins * 50;
+      this.cash += prize;
+      this.revenueToday += prize;
+      this.rating = Math.min(5.0, this.rating + 0.35);
+      this.viralBoost = true;
+      this.combo += 4;
+      this.bestCombo = Math.max(this.bestCombo, this.combo);
+      this.world.spawnCoinBurst(MORTAR_POS, 18);
+      this.sound.playUpgrade();
+      this.showToast(
+        `ชนะศึกดวลส้มตำ! โค่นเชฟเก่งคว้าแชมป์สมัยที่ ${this.championWins} (+฿${prize} · +0.35★ · กระแสไวรัลทันที!)`,
+        'green'
+      );
+    } else {
+      this.sound.playError();
+      this.showToast('เชฟเก่งเฉือนชนะไปนิดเดียว! กดท้าดวลแก้มือใหม่ได้ตลอดเลย!', 'terracotta');
+    }
+    this.emit();
+  }
+
+  closeRivalDuel(): void {
+    this.duel.active = false;
+    this.cameraMode = 'overview';
     this.emit();
   }
 
@@ -1906,6 +2050,7 @@ export class GameEngine {
       'สมคำร่ำลือ ครัวอีสาน!',
       'กินแล้วติดใจ 5 ดาวเต็ม!',
     ];
+    this.world.spawnCoinBurst(TABLE_POSITIONS[t.index], 8);
     this.spawnPop(
       TABLE_POSITIONS[t.index].clone().add(new THREE.Vector3(0, 1.85, 0)),
       praiseQuotes[this.totalServedLifetime % praiseQuotes.length],
@@ -2604,9 +2749,24 @@ export class GameEngine {
       }
     }
 
+    if (this.duel.active && (e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+      e.preventDefault();
+      this.hitDuelPound();
+      return;
+    }
+
     if (this.miniGame.kind !== 'none' && (e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
       e.preventDefault();
       this.hitMiniGameAction();
+      return;
+    }
+
+    if (e.code === 'KeyF' && !e.repeat && this.cameraMode === 'overview' && this.activeDrawer === 'none') {
+      this.toggleRideMotorbike();
+      return;
+    }
+    if (e.code === 'KeyH' && !e.repeat && this.world.motorbike.riding) {
+      this.honkMotorbike();
       return;
     }
 
@@ -2871,6 +3031,11 @@ export class GameEngine {
       this.nearTableIndex = -1;
       return;
     }
+    if (!this.world.motorbike.riding && p.distanceTo(this.world.motorbike.pos) < 2.2) {
+      this.nearStation = 'bike';
+      this.nearTableIndex = -1;
+      return;
+    }
     if (this.inHome) {
       this.nearStation = 'home';
       this.nearTableIndex = -1;
@@ -3128,6 +3293,10 @@ export class GameEngine {
       nearStation: this.nearStation,
       inHome: this.inHome,
       sprinting: this.sprinting || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'),
+      ridingBike: this.world.motorbike.riding,
+      bikeSpeedKmh: Math.round(Math.abs(this.world.motorbike.speed) * 4.5),
+      championWins: this.championWins,
+      duel: { ...this.duel },
       delivery: this.delivery ? { ...this.delivery } : null,
       deliveriesDone: this.deliveriesDone,
       family: { ...this.family },
@@ -3198,6 +3367,9 @@ export class GameEngine {
       }
       if (this.world.chef.pos.x < -18.0) {
         stations.push(['st_vbell', new THREE.Vector3(-27.8, 2.55, 0.4), 'หอระฆังขอพร (กด E ตีระฆัง)']);
+      }
+      if (!this.world.motorbike.riding && this.world.chef.pos.distanceTo(this.world.motorbike.pos) < 12) {
+        stations.push(['st_bike', this.world.motorbike.pos.clone().add(new THREE.Vector3(0, 1.35, 0)), 'ซาเล้งส่งส้มตำ (กด F ขี่)']);
       }
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
       const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
@@ -3318,7 +3490,30 @@ export class GameEngine {
         if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) rightInput -= 1;
 
         const inputMag = Math.min(1, Math.hypot(forwardInput, rightInput));
-        if (inputMag > 0.08) {
+        if (this.world.motorbike.riding) {
+          // Arcade Thai Saleng Motorbike driving mode!
+          this.pendingAction = null;
+          this.world.chef.target = null;
+          this.world.motorbike.updateDrive(
+            dt,
+            THREE.MathUtils.clamp(forwardInput, -1, 1),
+            THREE.MathUtils.clamp(rightInput, -1, 1),
+            this.unlockedTableCount(),
+            (x, z) => this.world.groundYAt(x, z),
+            tod
+          );
+          // Seat chef cleanly on the motorbike saddle!
+          const mp = this.world.motorbike.pos;
+          const by = this.world.motorbike.yaw;
+          this.world.chef.pos.set(mp.x - Math.sin(by) * 0.14, mp.y + 0.36, mp.z - Math.cos(by) * 0.14);
+          this.world.chef.root.position.copy(this.world.chef.pos);
+          this.world.chef.facing = by;
+          this.world.chef.root.rotation.y = by;
+          this.world.chef.leftArm.rotation.x = -0.95;
+          this.world.chef.rightArm.rotation.x = -0.95;
+          this.world.chef.leftLeg.rotation.x = -0.55;
+          this.world.chef.rightLeg.rotation.x = -0.55;
+        } else if (inputMag > 0.08) {
           this.pendingAction = null;
           this.world.chef.target = null;
           const speed = baseSpeed * inputMag;
@@ -3376,7 +3571,10 @@ export class GameEngine {
         }
       }
 
-      const arrived = this.updateCharacter(this.world.chef, dt, baseSpeed);
+      const arrived = this.world.motorbike.riding ? false : this.updateCharacter(this.world.chef, dt, baseSpeed);
+      if (!this.world.motorbike.riding) {
+        this.world.motorbike.updateDrive(dt, 0, 0, this.unlockedTableCount(), (x, z) => this.world.groundYAt(x, z), tod);
+      }
       if (arrived && this.pendingAction) {
         const fn = this.pendingAction;
         this.pendingAction = null;
@@ -3506,6 +3704,25 @@ export class GameEngine {
       }
     }
 
+    // Animate Rival Chef Boss Duel (25s head-to-head Som Tam Pounding Showdown!)
+    if (this.duel.active) {
+      this.duel.timeLeft = Math.max(0, this.duel.timeLeft - dt);
+      const duelSpd = 1.25 + this.duel.streak * 0.14;
+      this.duel.cursor += this.duel.dir * dt * duelSpd;
+      if (this.duel.cursor >= 0.98) {
+        this.duel.cursor = 0.98;
+        this.duel.dir = -1;
+      } else if (this.duel.cursor <= 0.02) {
+        this.duel.cursor = 0.02;
+        this.duel.dir = 1;
+      }
+      // Rival chef pounds steadily at ~4.1 pts/sec
+      this.duel.rivalScore = Math.min(this.duel.targetScore, this.duel.rivalScore + dt * 4.1);
+      if (this.duel.rivalScore >= this.duel.targetScore || this.duel.timeLeft <= 0) {
+        this.finishRivalDuel(this.duel.playerScore >= this.duel.rivalScore);
+      }
+    }
+
     // Animate active home/village mini-game timing bar (Fishing, Father Massage, or escalating Takraw Rally!)
     if (this.miniGame.kind !== 'none') {
       const speed =
@@ -3535,7 +3752,7 @@ export class GameEngine {
     }
 
     this.emitTimer += dt;
-    const emitInterval = this.miniGame.kind !== 'none' ? 0.033 : 0.12;
+    const emitInterval = this.miniGame.kind !== 'none' || this.duel.active ? 0.033 : 0.12;
     if (this.emitTimer >= emitInterval) {
       this.emitTimer = 0;
       this.emit();

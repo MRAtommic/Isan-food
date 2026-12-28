@@ -361,6 +361,31 @@ export class SoundEngine {
     src.stop(t + 0.36);
   }
 
+  playHorn(): void {
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    // Iconic Thai motorbike double-beep horn ("ปิ๊น-ปิ๊น!")
+    [0, 0.14].forEach((off) => {
+      [440, 554.37].forEach((freq) => {
+        const osc = this.ctx!.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.value = freq;
+        const bp = this.ctx!.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 1150;
+        const g = this.ctx!.createGain();
+        g.gain.setValueAtTime(0.001, t + off);
+        g.gain.linearRampToValueAtTime(0.08, t + off + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.11);
+        osc.connect(bp);
+        bp.connect(g);
+        g.connect(this.ctx!.destination);
+        osc.start(t + off);
+        osc.stop(t + off + 0.12);
+      });
+    });
+  }
+
   playPlate(): void {
     if (this.muted || !this.ctx) return;
     const t = this.ctx.currentTime;

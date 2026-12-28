@@ -442,6 +442,21 @@ export interface DeliveryMission {
   quoteDone: string;
 }
 
+export interface RivalDuelState {
+  active: boolean;
+  rivalName: string;
+  playerScore: number;
+  rivalScore: number;
+  targetScore: number;
+  timeLeft: number;
+  cursor: number;
+  dir: 1 | -1;
+  zoneStart: number;
+  zoneEnd: number;
+  streak: number;
+  lastCallout: string;
+}
+
 export interface HomeMiniGameState {
   kind: 'none' | 'fishing' | 'massage' | 'takraw';
   cursor: number; // 0..1
@@ -521,9 +536,13 @@ export interface GameSnapshot {
   prestigeLevel: number;
   claimedAchievements: string[];
   readyAchievements: string[];
-  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'garden' | 'hold' | 'trash' | 'laab' | 'tomsaep' | 'home' | 'pond' | 'dog' | 'village_lake' | 'temple_bell' | 'takraw_court' | 'delivery_target';
+  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'garden' | 'hold' | 'trash' | 'laab' | 'tomsaep' | 'home' | 'pond' | 'dog' | 'village_lake' | 'temple_bell' | 'takraw_court' | 'delivery_target' | 'bike';
   inHome: boolean;
   sprinting: boolean;
+  ridingBike: boolean;
+  bikeSpeedKmh: number;
+  championWins: number;
+  duel: RivalDuelState;
   delivery: DeliveryMission | null;
   deliveriesDone: number;
   family: FamilyState;

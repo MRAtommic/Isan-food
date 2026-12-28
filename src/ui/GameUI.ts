@@ -382,6 +382,11 @@ export class GameUI {
       snap.miniGame.kind,
       snap.miniGame.kind !== 'none' ? Math.round(snap.miniGame.cursor * 100) : 0,
       snap.miniGame.hits,
+      snap.ridingBike,
+      snap.ridingBike ? snap.bikeSpeedKmh : 0,
+      snap.championWins,
+      snap.duel.active,
+      snap.duel.active ? `${Math.round(snap.duel.cursor * 100)}:${Math.round(snap.duel.playerScore)}:${Math.round(snap.duel.rivalScore)}:${Math.ceil(snap.duel.timeLeft)}` : '',
       snap.delivery ? `${snap.delivery.id}:${Math.ceil(snap.delivery.timeLeft)}` : '',
       drawerOpen ? snap.grillSlots.length : snap.grillSlots.map((g) => `${g.state}:${Math.round(g.progress * 12)}`),
       snap.upgrades.map((u) => u.level),
@@ -827,6 +832,9 @@ export class GameUI {
         } else if (snap.nearStation === 'delivery_target') {
           contextLabel = 'ส่งเดลิเวอรี่รับเงิน!';
           contextIcon = 'coin';
+        } else if (snap.nearStation === 'bike') {
+          contextLabel = 'ขี่ซาเล้งส่งส้มตำ';
+          contextIcon = 'quest';
         } else if (snap.nearStation === 'home') {
           contextLabel = 'คุยกับพ่อ·แม่·น้อง';
           contextIcon = 'staff';
@@ -876,7 +884,12 @@ export class GameUI {
                   ? `<button class="hud-btn" data-action="pick-tomsaep">${iconSvg('tom_saep', 15)}<span>ต้มแซ่บ</span></button>`
                   : ''
               }
-              <button class="hud-btn ${snap.sprinting ? 'is-active' : ''}" data-action="toggle-sprint">${iconSvg('quest', 15)}<span>${snap.sprinting ? 'กำลังวิ่งไว' : 'วิ่งไว'}</span></button>
+              <button class="hud-btn ${snap.ridingBike ? 'is-active' : ''}" data-action="ride-bike">${iconSvg('quest', 15)}<span>${snap.ridingBike ? `จอด (${snap.bikeSpeedKmh} กม./ชม.)` : 'ขี่ซาเล้ง'}</span></button>
+              ${
+                snap.ridingBike
+                  ? `<button class="hud-btn" data-action="honk-bike">${iconSvg('bell', 15)}<span>บีบแตร</span></button>`
+                  : `<button class="hud-btn" data-action="start-duel">${iconSvg('star', 15)}<span>ดวลเชฟ</span></button>`
+              }
               <button class="hud-btn ${snap.inHome ? 'is-active' : ''}" data-action="${snap.inHome ? 'return-shop' : 'go-home'}">${iconSvg('staff', 15)}<span>${snap.inHome ? 'กลับร้าน' : 'กลับบ้าน'}</span></button>
               <button class="hud-btn" data-action="visit-village">${iconSvg('leaf', 15)}<span>หมู่บ้าน</span></button>
             </div>
@@ -927,6 +940,8 @@ export class GameUI {
             <div class="menu-grid">
               <button class="menu-tile" data-action="cycle-view">${iconSvg('camera', 20)}<span>เปลี่ยนมุมมอง (${viewTag})</span></button>
               <button class="menu-tile" data-action="${snap.inHome ? 'return-shop' : 'go-home'}">${iconSvg('staff', 20)}<span>${snap.inHome ? 'กลับไปหน้าร้าน' : 'กลับบ้านหาพ่อแม่'}</span></button>
+              <button class="menu-tile" data-action="ride-bike">${iconSvg('quest', 20)}<span>${snap.ridingBike ? 'ลงจากซาเล้ง' : 'ขี่ซาเล้งส้มตำ'}</span></button>
+              <button class="menu-tile" data-action="start-duel">${iconSvg('star', 20)}<span>ดวลเชฟส้มตำ!</span></button>
               <button class="menu-tile" data-action="toggle-sprint">${iconSvg('quest', 20)}<span>${snap.sprinting ? 'ปิดวิ่งไว' : 'เปิดวิ่งไว x2'}</span></button>
               <button class="menu-tile" data-action="spawn-delivery">${iconSvg('coin', 20)}<span>รับงานส่งหมู่บ้าน</span></button>
               <button class="menu-tile" data-action="visit-village">${iconSvg('leaf', 20)}<span>เดินเที่ยวหมู่บ้าน</span></button>
@@ -1488,6 +1503,55 @@ export class GameUI {
       `);
     }
 
+    // Golden Fever Mode Screen Edge Glow when on a 3+ combo streak or Duel Fire Streak!
+    if (snap.phase === 'playing' && (snap.combo >= 3 || (snap.duel.active && snap.duel.streak >= 3))) {
+      parts.push(`<div class="fever-vignette" aria-hidden="true"></div>`);
+    }
+
+    // Rival Chef Head-to-Head Boss Duel Overlay (ศึกดวลส้มตำแชมป์อำเภอ!)
+    if (snap.phase === 'playing' && snap.duel.active) {
+      const d = snap.duel;
+      const pPct = Math.round((d.playerScore / d.targetScore) * 100);
+      const rPct = Math.round((d.rivalScore / d.targetScore) * 100);
+      const zL = Math.round(d.zoneStart * 100);
+      const zW = Math.round((d.zoneEnd - d.zoneStart) * 100);
+      const cL = Math.round(d.cursor * 100);
+      const mult = d.streak >= 5 ? 'x3 ครกไฟลุก!' : d.streak >= 3 ? 'x2 ตำนัว!' : 'x1';
+      parts.push(`
+        <div class="minigame-overlay duel-overlay">
+          <div class="minigame-card duel-card">
+            <div class="drawer-head" style="margin-bottom:8px">
+              <div>
+                <div class="drawer-title">ศึกดวลส้มตำแชมป์อำเภอ · เหลือ ${Math.ceil(d.timeLeft)} วิ</div>
+                <div class="hud-label">ตัวคูณ: ${mult} · คอมโบ ${d.streak} · แชมป์แล้ว ${snap.championWins} สมัย</div>
+              </div>
+              <button class="btn-secondary btn-compact" data-action="close-duel">ยอมแพ้</button>
+            </div>
+            <div class="duel-bars">
+              <div class="duel-row">
+                <span>คุณ (ครัวอีสาน)</span>
+                <strong>${Math.round(d.playerScore)} / ${d.targetScore}</strong>
+              </div>
+              <div class="pound-bar"><div class="pound-fill" style="width:${pPct}%;background:linear-gradient(90deg,#e09a38,#ffcf62)"></div></div>
+              <div class="duel-row" style="margin-top:6px">
+                <span>${d.rivalName}</span>
+                <strong>${Math.round(d.rivalScore)} / ${d.targetScore}</strong>
+              </div>
+              <div class="pound-bar"><div class="pound-fill" style="width:${rPct}%;background:linear-gradient(90deg,#b83a28,#e65a42)"></div></div>
+            </div>
+            <div class="minigame-msg" style="margin-top:10px">${d.lastCallout}</div>
+            <div class="minigame-track">
+              <div class="minigame-zone gold" style="left:${zL}%;width:${zW}%"></div>
+              <div class="minigame-needle" style="left:${cL}%"></div>
+            </div>
+            <div class="minigame-foot">
+              <button class="btn-primary minigame-hit-btn" data-action="hit-duel">ตำสู้! (Space)</button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
     // Interactive Home / Village Mini-Game Overlay (Pond Fishing, Father Rehab Massage, & Takraw Rally)
     if (snap.phase === 'playing' && snap.miniGame.kind !== 'none') {
       const mg = snap.miniGame;
@@ -1600,6 +1664,21 @@ export class GameUI {
             break;
           case 'start-takraw':
             this.engine.startTakrawMiniGame();
+            break;
+          case 'ride-bike':
+            this.engine.toggleRideMotorbike();
+            break;
+          case 'honk-bike':
+            this.engine.honkMotorbike();
+            break;
+          case 'start-duel':
+            this.engine.startRivalDuel();
+            break;
+          case 'hit-duel':
+            this.engine.hitDuelPound();
+            break;
+          case 'close-duel':
+            this.engine.closeRivalDuel();
             break;
           case 'return-shop':
             this.engine.returnToShop();

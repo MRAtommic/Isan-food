@@ -32,6 +32,7 @@ import { CameraMode, DishId, INGREDIENT_MAP, INGREDIENTS, IngredientId, ViewPers
 import { ROAD_Y, SIDEWALK_Y, TownDistrict } from './TownDistrict';
 import { FamilyHome, HOME_FLOOR_Y } from './FamilyHome';
 import { IsanVillage } from './IsanVillage';
+import { PlayerMotorbike } from './PlayerMotorbike';
 
 export const DECK_Y = 0.22;
 export const COUNTER_TOP_Y = DECK_Y + 0.86; // 1.08m
@@ -191,6 +192,7 @@ export class IsanWorld {
   private siblingRig: CharacterRig | null = null;
   readonly familyHome: FamilyHome;
   readonly village: IsanVillage;
+  readonly motorbike: PlayerMotorbike;
   private homeDuskRatio = 0;
   private fanHeadGroup: THREE.Object3D | null = null;
   private fanBladesObj: THREE.Object3D | null = null;
@@ -308,6 +310,8 @@ export class IsanWorld {
     this.scene.add(this.familyHome.group);
     this.village = new IsanVillage(this.woodTex, this.bambooTex, this.clayTex);
     this.scene.add(this.village.group);
+    this.motorbike = new PlayerMotorbike(this.woodTex);
+    this.scene.add(this.motorbike.root);
     this.scene.add(this.mortarContentsGroup);
     this.mortarContentsGroup.position.set(MORTAR_POS.x, MORTAR_POS.y + 0.16, MORTAR_POS.z);
     this.scene.add(this.lanternUpgradeGroup);
@@ -1838,6 +1842,33 @@ export class IsanWorld {
     this.fatherRig = dad;
   }
 
+  spawnCoinBurst(pos: THREE.Vector3, count = 10): void {
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: this.glowTex,
+        color: i % 2 === 0 ? '#ffd859' : '#fff0a6',
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.setScalar(0.18 + Math.random() * 0.12);
+      sp.position.set(pos.x, pos.y + 0.9, pos.z);
+      this.scene.add(sp);
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+      const spd = 0.8 + Math.random() * 1.1;
+      this.particles.push({
+        sprite: sp,
+        vel: new THREE.Vector3(Math.cos(ang) * spd, 1.9 + Math.random() * 1.1, Math.sin(ang) * spd),
+        life: 0,
+        maxLife: 0.65 + Math.random() * 0.25,
+        grow: -0.12,
+        kind: 'ember',
+      });
+    }
+  }
+
   spawnTableSteam(pos: THREE.Vector3): void {
     const mat = new THREE.SpriteMaterial({
       map: this.smokeTex,
@@ -2851,6 +2882,24 @@ export class IsanWorld {
       default: {
         const cp = this.chef.pos;
         const clampedPitch = THREE.MathUtils.clamp(orbitPitch, -0.55, 0.50);
+        if (this.motorbike.riding) {
+          // Smooth arcade Motorbike Chase Camera — follows behind the Saleng with dynamic speed pull-back!
+          const mp = this.motorbike.pos;
+          const by = this.motorbike.yaw;
+          const spdPull = Math.min(1.4, Math.abs(this.motorbike.speed) * 0.1);
+          const dist = 4.6 + spdPull;
+          this.camDesiredPos.set(
+            mp.x - Math.sin(by) * dist,
+            mp.y + 2.55 - clampedPitch * 1.1,
+            mp.z - Math.cos(by) * dist
+          );
+          this.camDesiredTarget.set(
+            mp.x + Math.sin(by) * 2.4,
+            mp.y + 1.05,
+            mp.z + Math.cos(by) * 2.4
+          );
+          break;
+        }
         if (perspective === 'fp') {
           // 1st-Person Eye Level — decoupled viewYaw so walking never whips the camera!
           const eyeY = cp.y + 1.56;
