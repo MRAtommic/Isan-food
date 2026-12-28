@@ -497,10 +497,10 @@ export class GameEngine {
   }
 
   private getFeverMultiplier(): number {
-    const festExtra = this.dailyEvent === 'bungfai_fest' ? 0.15 : 0;
-    if (this.combo >= 8) return 1.5 + festExtra;
-    if (this.combo >= 5) return 1.3 + festExtra;
-    if (this.combo >= 3) return 1.15 + festExtra;
+    const festExtra = this.dailyEvent === 'bungfai_fest' ? 0.06 : 0;
+    if (this.combo >= 8) return 1.24 + festExtra;
+    if (this.combo >= 5) return 1.15 + festExtra;
+    if (this.combo >= 3) return 1.08 + festExtra;
     return 1.0;
   }
 
@@ -699,10 +699,10 @@ export class GameEngine {
     this.gardenReady = false;
     this.world.setGardenReady(false);
     const isHerbDay = this.dailyEvent === 'herb_harvest';
-    const gainCash = isHerbDay ? 90 : 45;
-    const gainFresh = isHerbDay ? 0.08 : 0.04;
+    const gainCash = isHerbDay ? 50 : 25;
+    const gainFresh = isHerbDay ? 0.04 : 0.02;
     this.cash += gainCash;
-    this.freshnessBonus = Math.min(1.0, this.freshnessBonus + gainFresh);
+    this.freshnessBonus = Math.min(0.32, this.freshnessBonus + gainFresh);
     this.sound.playUpgrade();
     this.spawnPop(GARDEN_POS.clone().add(new THREE.Vector3(0, 1.1, 0)), `+฿${gainCash} ผักสดสวนครัว!`);
     this.showToast(`เก็บพริกสวนและมะนาวสดฟรี! โบนัสคุณภาพ +${Math.round(gainFresh * 100)}% และ +฿${gainCash}`, 'green');
@@ -877,7 +877,7 @@ export class GameEngine {
     this.sound.playUpgrade();
     const ev = DAILY_EVENTS[this.dailyEvent];
     this.showToast(
-      `วันที่ ${this.day} · ${ev.titleTh} | เมนูเด่นวันนี้: ${RECIPES[this.dailyFeaturedDish].shortTh} (+40%)`,
+      `วันที่ ${this.day} · ${ev.titleTh} | เมนูเด่นวันนี้: ${RECIPES[this.dailyFeaturedDish].shortTh} (+20%)`,
       'gold'
     );
     this.spawnCustomer();
@@ -1012,7 +1012,7 @@ export class GameEngine {
         item.purchasedCount += 1;
         item.cost = Math.round(item.cost * 1.45);
         u.level += 1;
-        u.cost = Math.round(u.cost * 1.65);
+        u.cost = Math.round(u.cost * 1.85);
         this.syncUpgradesVisual();
         this.sound.playUpgrade();
         this.showToast(`ซื้อ ${item.nameTh} สำเร็จ`, 'green');
@@ -1039,11 +1039,11 @@ export class GameEngine {
 
     this.cash -= item.cost;
     item.purchasedCount += 1;
-    item.cost = Math.round(item.cost * 1.4);
+    item.cost = Math.round(item.cost * 1.65);
     if (item.kind === 'quality_boost') {
-      this.freshnessBonus += 0.11;
+      this.freshnessBonus = Math.min(0.32, this.freshnessBonus + 0.05);
     } else if (item.kind === 'tip_boost') {
-      this.tipBonusExtra += 0.10;
+      this.tipBonusExtra = Math.min(0.12, this.tipBonusExtra + 0.03);
     }
     this.sound.playUpgrade();
     this.showToast(`ซื้อ ${item.nameTh} สำเร็จ คุณภาพร้านเพิ่มขึ้นแล้ว`, 'green');
@@ -1194,8 +1194,11 @@ export class GameEngine {
       this.showToast('ถาดเสิร์ฟเต็ม (3/3) — กดที่จานในถาดเพื่อทิ้ง หรือกด "พักจาน" วางบนเคาน์เตอร์', 'terracotta');
       return;
     }
-    const sweetBonus = this.mortar.sweetHits * 0.08;
-    const quality = 1.0 + this.getUpgradeLevel('mortar_stone') * 0.2 + (this.isStaffHired('bua') ? 0.15 : 0) + sweetBonus;
+    const sweetBonus = this.mortar.sweetHits * 0.025;
+    const quality = Math.min(
+      1.25,
+      1.0 + this.getUpgradeLevel('mortar_stone') * 0.06 + (this.isStaffHired('bua') ? 0.05 : 0) + sweetBonus
+    );
     const dishId = this.mortar.matchedRecipe;
     this.carried.push({ dishId, quality });
     this.syncChefTrayVisual();
@@ -1334,47 +1337,55 @@ export class GameEngine {
     if (!t.order) return;
     const ord = t.order;
     const recipe = RECIPES[ord.dishId];
-    const signBonus = 1 + this.getUpgradeLevel('signage') * 0.14;
-    const tableCraftBonus = this.getUpgradeLevel('table_craft') * 0.12;
-    const prepBonus = this.getUpgradeLevel('prep_station') * 0.10;
-    const steamerBonus = recipe.category === 'steamer' ? this.getUpgradeLevel('steamer_pro') * 0.18 : 0;
+    // Realistic additive & capped restaurant economy (no multi-thousand-baht Som Tam inflation!)
+    const signBonus = this.getUpgradeLevel('signage') * 0.05;
+    const tableCraftBonus = this.getUpgradeLevel('table_craft') * 0.04;
+    const prepBonus = this.getUpgradeLevel('prep_station') * 0.04;
+    const steamerBonus = recipe.category === 'steamer' ? this.getUpgradeLevel('steamer_pro') * 0.06 : 0;
     const rainHotBonus =
-      this.weather === 'rain' && (ord.dishId === 'tom_saep' || recipe.category === 'grill') ? 0.45 : 0;
-    const featuredBonus = ord.dishId === this.dailyFeaturedDish ? 0.40 : 0;
-    const touristBonus = this.dailyEvent === 'tourist_wave' ? 0.15 : 0;
-    const prestigeBonus = this.prestigeLevel * 0.15;
+      this.weather === 'rain' && (ord.dishId === 'tom_saep' || recipe.category === 'grill') ? 0.20 : 0;
+    const featuredBonus = ord.dishId === this.dailyFeaturedDish ? 0.20 : 0;
+    const touristBonus = this.dailyEvent === 'tourist_wave' ? 0.10 : 0;
+    const prestigeBonus = this.prestigeLevel * 0.08;
     const prevDishCount = this.dishMastery[ord.dishId] ?? 0;
     const prevMastery = getDishMasteryLevel(prevDishCount);
     const feverMult = this.getFeverMultiplier();
-    const dadBonus = this.debtCleared ? 0.12 : 0;
-    const archPriceMult = ord.archetype === 'family' ? 1.55 : ord.archetype === 'foodie' ? 1.35 : 1.0;
+    const dadBonus = this.debtCleared ? 0.06 : 0;
+    const archBonus = ord.archetype === 'family' ? 0.24 : ord.archetype === 'foodie' ? 0.16 : 0;
+    const freshCapped = Math.min(0.32, this.freshnessBonus);
 
-    const price = Math.round(
-      recipe.price *
-        quality *
-        (signBonus +
-          tableCraftBonus +
-          prepBonus +
-          steamerBonus +
-          rainHotBonus +
-          featuredBonus +
-          touristBonus +
-          prestigeBonus +
-          prevMastery.priceBonus +
-          dadBonus) *
-        (1 + this.freshnessBonus) *
-        feverMult *
-        archPriceMult
+    const totalMult = Math.min(
+      2.15,
+      (1 +
+        (quality - 1) +
+        signBonus +
+        tableCraftBonus +
+        prepBonus +
+        steamerBonus +
+        rainHotBonus +
+        featuredBonus +
+        touristBonus +
+        prestigeBonus +
+        prevMastery.priceBonus +
+        dadBonus +
+        freshCapped +
+        archBonus) *
+        feverMult
     );
-    const lanternTip = this.getUpgradeLevel('lanterns') * 0.10;
-    const coolerTip = this.getUpgradeLevel('water_cooler') * 0.04;
-    const buaTip = this.isStaffHired('bua') ? 0.25 : 0;
-    const workerFastTip = ord.archetype === 'worker' && ord.patience > 0.5 ? 0.45 : 0;
-    const viralTip = this.viralBoost ? 0.20 : 0;
-    const marketFairTip = this.dailyEvent === 'market_fair' ? 0.25 : 0;
-    const tipRatio = Math.max(
-      0.05,
-      ord.patience * 0.35 + lanternTip + coolerTip + buaTip + workerFastTip + viralTip + marketFairTip + this.tipBonusExtra
+    const price = Math.round(recipe.price * totalMult);
+
+    const lanternTip = this.getUpgradeLevel('lanterns') * 0.03;
+    const coolerTip = this.getUpgradeLevel('water_cooler') * 0.02;
+    const buaTip = this.isStaffHired('bua') ? 0.06 : 0;
+    const workerFastTip = ord.archetype === 'worker' && ord.patience > 0.5 ? 0.10 : 0;
+    const viralTip = this.viralBoost ? 0.05 : 0;
+    const marketFairTip = this.dailyEvent === 'market_fair' ? 0.06 : 0;
+    const tipRatio = Math.min(
+      0.26,
+      Math.max(
+        0.03,
+        ord.patience * 0.14 + lanternTip + coolerTip + buaTip + workerFastTip + viralTip + marketFairTip + Math.min(0.12, this.tipBonusExtra)
+      )
     );
     const tip = Math.round(price * tipRatio);
 
@@ -2205,15 +2216,18 @@ export class GameEngine {
     this.cameraMode = 'overview';
     this.activeDrawer = 'none';
     const wages = this.staff.filter((s) => s.hired).reduce((acc, s) => acc + s.wagePerDay, 0);
-    this.cash = Math.max(0, this.cash - wages);
+    // Realistic daily operating cost (ingredients, charcoal, ice, electricity)
+    const upkeep = 55 + this.day * 12 + this.servedToday * 14;
+    this.cash = Math.max(0, this.cash - wages - upkeep);
     this.daySummary = {
       day: this.day,
       servedCount: this.servedToday,
       missedCount: this.missedToday,
       revenue: this.revenueToday,
       tips: this.tipsToday,
+      upkeep,
       wages,
-      netProfit: this.revenueToday + this.tipsToday - wages,
+      netProfit: this.revenueToday + this.tipsToday - wages - upkeep,
       rating: this.rating,
     };
     this.sound.playServeSuccess();

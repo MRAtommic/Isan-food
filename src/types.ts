@@ -154,10 +154,10 @@ export const CHEF_RANKS: ChefRankDef[] = [
 ];
 
 export function getDishMasteryLevel(servedCount: number): { level: number; nextAt: number; priceBonus: number } {
-  if (servedCount >= 28) return { level: 5, nextAt: 28, priceBonus: 0.50 };
-  if (servedCount >= 16) return { level: 4, nextAt: 28, priceBonus: 0.35 };
-  if (servedCount >= 8) return { level: 3, nextAt: 16, priceBonus: 0.20 };
-  if (servedCount >= 3) return { level: 2, nextAt: 8, priceBonus: 0.10 };
+  if (servedCount >= 28) return { level: 5, nextAt: 28, priceBonus: 0.22 };
+  if (servedCount >= 16) return { level: 4, nextAt: 28, priceBonus: 0.16 };
+  if (servedCount >= 8) return { level: 3, nextAt: 16, priceBonus: 0.10 };
+  if (servedCount >= 3) return { level: 2, nextAt: 8, priceBonus: 0.05 };
   return { level: 1, nextAt: 3, priceBonus: 0.0 };
 }
 
@@ -181,14 +181,14 @@ export interface AchievementDef {
 }
 
 export const ACHIEVEMENTS: AchievementDef[] = [
-  { id: 'ach_first_10', titleTh: 'เปิดประเดิม 10 จานแรก', descTh: 'เสิร์ฟอาหารสะสมครบ 10 จาน', rewardCash: 150 },
-  { id: 'ach_combo_5', titleTh: 'มือตำไฟลุก (คอมโบ 5)', descTh: 'ทำคอมโบเสิร์ฟต่อเนื่อง 5 จานติดกัน', rewardCash: 180 },
-  { id: 'ach_debt_free', titleTh: 'กตัญญูปลดหนี้ให้พ่อ', descTh: 'ชำระหนี้ค่ารักษา ฿1,500 ครบถ้วน', rewardCash: 300 },
-  { id: 'ach_full_team', titleTh: 'ทีมครัวอีสานครบชุด', descTh: 'จ้างพนักงานช่วยร้านครบทั้ง 3 คน', rewardCash: 250 },
-  { id: 'ach_all_quests', titleTh: 'ขวัญใจชาวตลาดสด', descTh: 'ทำภารกิจชาวตลาดครบทั้ง 3 ร้าน', rewardCash: 320 },
-  { id: 'ach_menu_master', titleTh: 'เจ้าแห่งตำรับอีสาน', descTh: 'ปลดล็อกเมนูอาหารครบทั้ง 11 เมนู', rewardCash: 400 },
-  { id: 'ach_serve_50', titleTh: 'ยอดฝีมือ 50 จาน', descTh: 'เสิร์ฟอาหารสะสมครบ 50 จาน', rewardCash: 350 },
-  { id: 'ach_star_5', titleTh: 'ร้านดังระดับ 5 ดาว', descTh: 'ทำคะแนนเรตติ้งร้านแตะ 5.0 ดาวเต็ม', rewardCash: 450 },
+  { id: 'ach_first_10', titleTh: 'เปิดประเดิม 10 จานแรก', descTh: 'เสิร์ฟอาหารสะสมครบ 10 จาน', rewardCash: 80 },
+  { id: 'ach_combo_5', titleTh: 'มือตำไฟลุก (คอมโบ 5)', descTh: 'ทำคอมโบเสิร์ฟต่อเนื่อง 5 จานติดกัน', rewardCash: 100 },
+  { id: 'ach_debt_free', titleTh: 'กตัญญูปลดหนี้ให้พ่อ', descTh: 'ชำระหนี้ค่ารักษา ฿1,500 ครบถ้วน', rewardCash: 160 },
+  { id: 'ach_full_team', titleTh: 'ทีมครัวอีสานครบชุด', descTh: 'จ้างพนักงานช่วยร้านครบทั้ง 3 คน', rewardCash: 150 },
+  { id: 'ach_all_quests', titleTh: 'ขวัญใจชาวตลาดสด', descTh: 'ทำภารกิจชาวตลาดครบทั้ง 3 ร้าน', rewardCash: 180 },
+  { id: 'ach_menu_master', titleTh: 'เจ้าแห่งตำรับอีสาน', descTh: 'ปลดล็อกเมนูอาหารครบทั้ง 11 เมนู', rewardCash: 220 },
+  { id: 'ach_serve_50', titleTh: 'ยอดฝีมือ 50 จาน', descTh: 'เสิร์ฟอาหารสะสมครบ 50 จาน', rewardCash: 180 },
+  { id: 'ach_star_5', titleTh: 'ร้านดังระดับ 5 ดาว', descTh: 'ทำคะแนนเรตติ้งร้านแตะ 5.0 ดาวเต็ม', rewardCash: 250 },
 ];
 
 export interface RadioStationDef {
@@ -395,6 +395,7 @@ export interface DaySummary {
   missedCount: number;
   revenue: number;
   tips: number;
+  upkeep: number;
   wages: number;
   netProfit: number;
   rating: number;
@@ -577,25 +578,25 @@ export const RECIPES: Record<DishId, RecipeDef> = {
 export const RECIPE_LEARN_BOOK: RecipeLearnDef[] = [
   {
     dishId: 'tam_taeng',
-    learnCost: 130,
+    learnCost: 220,
     noteTh: 'บันทึกของพ่อ: "ตำแตงไม่ต้องตำแรง แค่บุบพริกกระเทียมแล้วคลุกปลาร้าให้เข้าเนื้อ"',
     hintTh: 'ทำที่ครก · ราคาจานละ ฿85',
   },
   {
     dishId: 'tam_sua',
-    learnCost: 175,
+    learnCost: 290,
     noteTh: 'บันทึกของพ่อ: "ใส่ถั่วฝักยาวเพิ่มความกรอบ คลุกปูเค็มและปลาร้าต้มสุก"',
     hintTh: 'ทำที่ครก · ราคาจานละ ฿95',
   },
   {
     dishId: 'laab_moo',
-    learnCost: 230,
+    learnCost: 380,
     noteTh: 'บันทึกของพ่อ: "คั่วข้าวเหนียวให้เหลืองหอม โรยพริกป่น น้ำปลา และมะนาวสด"',
     hintTh: 'คลุกที่ครก (พริก กระเทียม มะนาว น้ำปลา) · จานละ ฿115',
   },
   {
     dishId: 'tom_saep',
-    learnCost: 310,
+    learnCost: 480,
     noteTh: 'บันทึกของพ่อ: "เคี่ยวซุปสมุนไพรร้อนๆ ในหม้อดิน เสิร์ฟคู่ข้าวเหนียวขายดีมาก"',
     hintTh: 'หยิบจากเตานึ่งหม้อร้อน · ชามละ ฿135',
   },
@@ -685,8 +686,8 @@ export const INITIAL_UPGRADES: UpgradeDef[] = [
   {
     id: 'water_cooler',
     nameTh: 'กระติกน้ำเย็น & แก้วน้ำแข็งบริการตัวเอง',
-    descTh: 'ลูกค้าตักน้ำเย็นดื่มระหว่างรอ ช่วยให้เวลารอของลูกค้าลดช้าลง -16% ต่อระดับ',
-    cost: 135,
+    descTh: 'ลูกค้าตักน้ำเย็นดื่มระหว่างรอ ช่วยให้เวลารอของลูกค้าลดช้าลง -14% ต่อระดับ',
+    cost: 220,
     level: 0,
     maxLevel: 3,
     category: 'shop',
@@ -695,8 +696,8 @@ export const INITIAL_UPGRADES: UpgradeDef[] = [
   {
     id: 'fan_breeze',
     nameTh: 'พัดลมตั้งพื้น & ม่านไม้ไผ่กันแดด',
-    descTh: 'หน้าร้านเย็นสบาย ลดอัตราความอดทนลดลงอีก -12% และเรียกลูกค้าไวขึ้น',
-    cost: 155,
+    descTh: 'หน้าร้านเย็นสบาย ลดอัตราความอดทนลดลงอีก -10% และเรียกลูกค้าไวขึ้น',
+    cost: 250,
     level: 0,
     maxLevel: 3,
     category: 'decor',
@@ -705,8 +706,8 @@ export const INITIAL_UPGRADES: UpgradeDef[] = [
   {
     id: 'mortar_stone',
     nameTh: 'ครกหินอ่างศิลา & สากไม้ชิงชัน',
-    descTh: 'ตำไวขึ้นและเพิ่มมูลค่าส้มตำ/ลาบ +20% ต่อระดับ',
-    cost: 190,
+    descTh: 'ตำไวขึ้นและเพิ่มมูลค่าส้มตำ/ลาบ +6% ต่อระดับ',
+    cost: 280,
     level: 0,
     maxLevel: 3,
     category: 'equipment',
@@ -715,8 +716,8 @@ export const INITIAL_UPGRADES: UpgradeDef[] = [
   {
     id: 'grill_pro',
     nameTh: 'ขยายเตาถ่านและตะแกรงคู่',
-    descTh: 'ปิ้งได้หลายไม้พร้อมกัน ย่างสุกไวขึ้น +30% ต่อระดับ',
-    cost: 180,
+    descTh: 'ปิ้งได้หลายไม้พร้อมกัน ย่างสุกไวขึ้น +25% ต่อระดับ',
+    cost: 290,
     level: 0,
     maxLevel: 2,
     category: 'equipment',
@@ -725,8 +726,8 @@ export const INITIAL_UPGRADES: UpgradeDef[] = [
   {
     id: 'steamer_pro',
     nameTh: 'หวดนึ่งไม้ไผ่ & หม้อดินต้มแซ่บคู่',
-    descTh: 'ข้าวเหนียวหอมนุ่มและซุปร้อนถึงใจ เพิ่มราคาข้าวเหนียว/ต้มแซ่บ +18% ต่อระดับ',
-    cost: 165,
+    descTh: 'ข้าวเหนียวหอมนุ่มและซุปร้อนถึงใจ เพิ่มราคาข้าวเหนียว/ต้มแซ่บ +6% ต่อระดับ',
+    cost: 260,
     level: 0,
     maxLevel: 3,
     category: 'equipment',
@@ -735,8 +736,8 @@ export const INITIAL_UPGRADES: UpgradeDef[] = [
   {
     id: 'prep_station',
     nameTh: 'ตู้กระจกโชว์วัตถุดิบ & โต๊ะเตรียมของ',
-    descTh: 'จัดเตรียมของสะอาดเป็นระเบียบ เพิ่มราคาทุกเมนู +10% ต่อระดับ',
-    cost: 210,
+    descTh: 'จัดเตรียมของสะอาดเป็นระเบียบ เพิ่มราคาทุกเมนู +4% ต่อระดับ',
+    cost: 320,
     level: 0,
     maxLevel: 3,
     category: 'equipment',
@@ -745,8 +746,8 @@ export const INITIAL_UPGRADES: UpgradeDef[] = [
   {
     id: 'lanterns',
     nameTh: 'ไฟราวเอดิสัน & พันธุ์ไม้สวน',
-    descTh: 'เพิ่มบรรยากาศอบอุ่น ลูกค้าใจเย็นขึ้นและทิปสูงขึ้น +10% ต่อระดับ',
-    cost: 150,
+    descTh: 'เพิ่มบรรยากาศอบอุ่น ลูกค้าใจเย็นขึ้นและทิปสูงขึ้น +4% ต่อระดับ',
+    cost: 240,
     level: 0,
     maxLevel: 3,
     category: 'decor',
@@ -755,8 +756,8 @@ export const INITIAL_UPGRADES: UpgradeDef[] = [
   {
     id: 'signage',
     nameTh: 'ป้ายไม้สักแกะสลัก & สูตรต้นตำรับ',
-    descTh: 'ดึงดูดลูกค้าเข้าร้านถี่ขึ้นและเพิ่มราคาทุกเมนู +14% ต่อระดับ',
-    cost: 240,
+    descTh: 'ดึงดูดลูกค้าเข้าร้านถี่ขึ้นและเพิ่มราคาทุกเมนู +5% ต่อระดับ',
+    cost: 380,
     level: 0,
     maxLevel: 3,
     category: 'decor',
@@ -770,8 +771,8 @@ export const INITIAL_SHOP_ITEMS: ShopItemDef[] = [
     id: 'sm_sauce_pack',
     venue: 'supermarket',
     nameTh: 'น้ำปลาแท้ & น้ำตาลปี๊บพรีเมียม',
-    descTh: 'เพิ่มมูลค่าอาหารทุกจาน +12% ถาวร (ซื้อซ้ำได้สูงสุด 3 ครั้ง)',
-    cost: 140,
+    descTh: 'เพิ่มมูลค่าอาหารทุกจาน +5% ถาวร (ซื้อซ้ำได้สูงสุด 3 ครั้ง)',
+    cost: 220,
     purchasedCount: 0,
     maxPurchases: 3,
     kind: 'quality_boost',
@@ -780,8 +781,8 @@ export const INITIAL_SHOP_ITEMS: ShopItemDef[] = [
     id: 'sm_oil_rice',
     venue: 'supermarket',
     nameTh: 'ข้าวเหนียวเขี้ยวงูคัดพิเศษ',
-    descTh: 'ลูกค้าชื่นชอบข้าวเหนียวและให้ทิปเพิ่ม +10%',
-    cost: 110,
+    descTh: 'ลูกค้าชื่นชอบข้าวเหนียวและให้ทิปเพิ่ม +3%',
+    cost: 190,
     purchasedCount: 0,
     maxPurchases: 3,
     kind: 'tip_boost',
@@ -791,7 +792,7 @@ export const INITIAL_SHOP_ITEMS: ShopItemDef[] = [
     venue: 'supermarket',
     nameTh: 'แพ็กเกจถาดเสิร์ฟ & ป้ายร้านใหม่',
     descTh: 'ดึงดูดลูกค้าเข้าร้านและเพิ่มราคาเมนู',
-    cost: 220,
+    cost: 340,
     purchasedCount: 0,
     maxPurchases: 1,
     kind: 'upgrade_ref',
@@ -803,7 +804,7 @@ export const INITIAL_SHOP_ITEMS: ShopItemDef[] = [
     venue: 'electronics',
     nameTh: 'ครกหินอ่างศิลาแท้ & สากชิงชัน',
     descTh: 'ตำส้มตำไวขึ้นและเพิ่มมูลค่าส้มตำ',
-    cost: 190,
+    cost: 280,
     purchasedCount: 0,
     maxPurchases: 3,
     kind: 'upgrade_ref',
@@ -814,7 +815,7 @@ export const INITIAL_SHOP_ITEMS: ShopItemDef[] = [
     venue: 'electronics',
     nameTh: 'เตาถ่านสเตนเลส & พัดลมไฟฟ้า',
     descTh: 'ขยายช่องปิ้งไก่ย่างและย่างสุกไวขึ้น',
-    cost: 180,
+    cost: 290,
     purchasedCount: 0,
     maxPurchases: 2,
     kind: 'upgrade_ref',
@@ -825,7 +826,7 @@ export const INITIAL_SHOP_ITEMS: ShopItemDef[] = [
     venue: 'electronics',
     nameTh: 'ชุดไฟราวเอดิสัน LED วอร์มไวท์',
     descTh: 'ประดับร้านสว่างอบอุ่น ลูกค้าใจเย็นขึ้นและทิปสูงขึ้น',
-    cost: 150,
+    cost: 240,
     purchasedCount: 0,
     maxPurchases: 3,
     kind: 'upgrade_ref',
@@ -837,7 +838,7 @@ export const INITIAL_SHOP_ITEMS: ShopItemDef[] = [
     venue: 'market',
     nameTh: 'ร้านหมูสด · สันคอหมูคัดเกรด',
     descTh: 'ปลดล็อกเมนูใหม่ "คอหมูย่างเตาถ่าน" (฿105)',
-    cost: 150,
+    cost: 260,
     purchasedCount: 0,
     maxPurchases: 1,
     kind: 'unlock_dish',
@@ -848,7 +849,7 @@ export const INITIAL_SHOP_ITEMS: ShopItemDef[] = [
     venue: 'market',
     nameTh: 'ร้านเนื้อสด · เนื้อติดมันเสือร้องไห้',
     descTh: 'ปลดล็อกเมนูพรีเมียม "เสือร้องไห้" (฿125)',
-    cost: 210,
+    cost: 340,
     purchasedCount: 0,
     maxPurchases: 1,
     kind: 'unlock_dish',
@@ -859,7 +860,7 @@ export const INITIAL_SHOP_ITEMS: ShopItemDef[] = [
     venue: 'market',
     nameTh: 'ร้านลูกชิ้น · ลูกชิ้นหมู-เนื้อเสียบไม้',
     descTh: 'ปลดล็อกเมนูขายไว "ลูกชิ้นปิ้งเสียบไม้" (฿55)',
-    cost: 95,
+    cost: 165,
     purchasedCount: 0,
     maxPurchases: 1,
     kind: 'unlock_dish',
@@ -869,8 +870,8 @@ export const INITIAL_SHOP_ITEMS: ShopItemDef[] = [
     id: 'mk_seafood',
     venue: 'market',
     nameTh: 'ร้านอาหารทะเล · กุ้ง-ปูม้าสดคัดไซส์',
-    descTh: 'เพิ่มมูลค่าอาหารทุกจาน +14%',
-    cost: 165,
+    descTh: 'เพิ่มมูลค่าอาหารทุกจาน +5%',
+    cost: 260,
     purchasedCount: 0,
     maxPurchases: 3,
     kind: 'quality_boost',
@@ -879,8 +880,8 @@ export const INITIAL_SHOP_ITEMS: ShopItemDef[] = [
     id: 'mk_papaya',
     venue: 'market',
     nameTh: 'ร้านผักสด · มะละกอ & พริกสวนสด',
-    descTh: 'คุณภาพวัตถุดิบสดขึ้น เพิ่มราคา +10% และทิป +8%',
-    cost: 95,
+    descTh: 'คุณภาพวัตถุดิบสดขึ้น เพิ่มราคา +4%',
+    cost: 175,
     purchasedCount: 0,
     maxPurchases: 4,
     kind: 'quality_boost',
@@ -893,8 +894,8 @@ export const INITIAL_STAFF: StaffDef[] = [
     nameTh: 'น้องแก้ว',
     roleTh: 'พนักงานเสิร์ฟ',
     descTh: 'ช่วยเดินเก็บจานเปล่าและรับส่งข้าวเหนียว/ไก่ย่างเสิร์ฟให้โต๊ะที่รอ',
-    hireCost: 220,
-    wagePerDay: 45,
+    hireCost: 360,
+    wagePerDay: 65,
     hired: false,
     shirtColor: '#4c6d5c',
     accentColor: '#d9a452',
@@ -904,8 +905,8 @@ export const INITIAL_STAFF: StaffDef[] = [
     nameTh: 'ลุงสมชาย',
     roleTh: 'มือปิ้งย่างเตาถ่าน',
     descTh: 'คอยเฝ้าเตาถ่าน ลงไก่ย่างและพลิกให้สุกหอมพอดีไม่ไหม้',
-    hireCost: 260,
-    wagePerDay: 55,
+    hireCost: 420,
+    wagePerDay: 80,
     hired: false,
     shirtColor: '#6f4030',
     accentColor: '#e8d7bc',
@@ -914,9 +915,9 @@ export const INITIAL_STAFF: StaffDef[] = [
     id: 'bua',
     nameTh: 'ป้าบัว',
     roleTh: 'ผู้ช่วยเตรียมวัตถุดิบ',
-    descTh: 'สับมะละกอและจัดจานคล่องตัว ตำส้มตำเสร็จเร็วขึ้นและได้ทิปเพิ่ม +25%',
-    hireCost: 300,
-    wagePerDay: 60,
+    descTh: 'สับมะละกอและจัดจานคล่องตัว ตำส้มตำเสร็จเร็วขึ้นและได้ทิปเพิ่ม +8%',
+    hireCost: 480,
+    wagePerDay: 95,
     hired: false,
     shirtColor: '#3f4f6b',
     accentColor: '#c95633',

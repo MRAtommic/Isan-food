@@ -445,9 +445,9 @@ export class GameUI {
               : o.archetype === 'family'
               ? '<span class="arch-badge set">ก๊วนเซ็ต</span>'
               : isFeat
-              ? '<span class="arch-badge feat">เด่น +40%</span>'
+              ? '<span class="arch-badge feat">เด่น +20%</span>'
               : '';
-          const displayPrice = isFeat ? Math.round(RECIPES[o.dishId].price * 1.4) : RECIPES[o.dishId].price;
+          const displayPrice = isFeat ? Math.round(RECIPES[o.dishId].price * 1.2) : RECIPES[o.dishId].price;
           return `
             <button class="order-slip ${pct < 30 ? 'urgent' : ''} ${isFeat ? 'featured' : ''}" data-action="quick-order" data-index="${o.tableIndex}" title="แตะเพื่อไปทำหรือเสิร์ฟโต๊ะ ${o.tableIndex + 1} ทันที">
               <div class="order-slip-head"><span>โต๊ะ ${o.tableIndex + 1} ${archTag}</span><span>฿${displayPrice}</span></div>
@@ -1242,6 +1242,7 @@ export class GameUI {
               <span class="muted">เป้าหมายประจำวัน</span><span>${snap.dailyChallenge.completed ? `สำเร็จ (+฿${snap.dailyChallenge.rewardCash})` : `${snap.dailyChallenge.progress}/${snap.dailyChallenge.target}`}</span>
               <span class="muted">รายได้อาหาร</span><span>฿${ds.revenue}</span>
               <span class="muted">ทิปลูกค้า</span><span>฿${ds.tips}</span>
+              <span class="muted">ต้นทุนวัตถุดิบ & ถ่าน/น้ำไฟ</span><span>-฿${ds.upkeep}</span>
               <span class="muted">ค่าแรงพนักงาน</span><span>-฿${ds.wages}</span>
               <span class="total">กำไรสุทธิ</span><span class="total">฿${ds.netProfit}</span>
             </div>
