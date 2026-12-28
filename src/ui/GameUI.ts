@@ -345,6 +345,8 @@ export class GameUI {
       snap.viralBoost,
       snap.gardenReady,
       snap.dailyEvent,
+      snap.dailyFeaturedDish,
+      Math.round(snap.dayProgress * 20),
       snap.dailyChallenge.id,
       snap.dailyChallenge.progress,
       snap.dailyChallenge.completed,
@@ -434,6 +436,7 @@ export class GameUI {
         .map((o) => {
           const pct = Math.max(0, Math.min(100, o.patience * 100));
           const tone = pct < 30 ? 'low' : pct < 60 ? 'mid' : '';
+          const isFeat = o.dishId === snap.dailyFeaturedDish;
           const archTag =
             o.archetype === 'foodie'
               ? '<span class="arch-badge vip">นักชิม VIP</span>'
@@ -441,13 +444,16 @@ export class GameUI {
               ? '<span class="arch-badge fast">ด่วน x2</span>'
               : o.archetype === 'family'
               ? '<span class="arch-badge set">ก๊วนเซ็ต</span>'
+              : isFeat
+              ? '<span class="arch-badge feat">เด่น +40%</span>'
               : '';
+          const displayPrice = isFeat ? Math.round(RECIPES[o.dishId].price * 1.4) : RECIPES[o.dishId].price;
           return `
-            <div class="order-slip ${pct < 30 ? 'urgent' : ''}">
-              <div class="order-slip-head"><span>โต๊ะ ${o.tableIndex + 1} ${archTag}</span><span>฿${RECIPES[o.dishId].price}</span></div>
+            <button class="order-slip ${pct < 30 ? 'urgent' : ''} ${isFeat ? 'featured' : ''}" data-action="quick-order" data-index="${o.tableIndex}" title="แตะเพื่อไปทำหรือเสิร์ฟโต๊ะ ${o.tableIndex + 1} ทันที">
+              <div class="order-slip-head"><span>โต๊ะ ${o.tableIndex + 1} ${archTag}</span><span>฿${displayPrice}</span></div>
               <div class="order-slip-dish">${iconSvg(o.dishId, 13)}<span>${RECIPES[o.dishId].shortTh}${o.extraDishId ? ` + ${RECIPES[o.extraDishId].shortTh}` : ''}</span></div>
               <div class="patience-track"><div class="patience-fill ${tone}" style="width:${pct.toFixed(0)}%"></div></div>
-            </div>
+            </button>
           `;
         })
         .join('');
@@ -465,12 +471,13 @@ export class GameUI {
       parts.push(`
         <header class="hud-top">
           <div class="hud-group">
-            <div class="stat-pill">
+            <div class="stat-pill" style="position:relative;overflow:hidden">
               <span class="stat-main">฿${snap.cash.toLocaleString()}</span>
               <span class="stat-sep"></span>
               <span class="stat-sub">${iconSvg(snap.weather === 'rain' ? 'rain' : isNight ? 'moon' : 'sun', 13)} วันที่ ${snap.day}</span>
               <span class="stat-sep hide-sm"></span>
               <span class="stat-sub hide-sm">${iconSvg('star', 12)} ${snap.rating.toFixed(1)}</span>
+              <span class="day-progress-bar" style="width:${Math.round(snap.dayProgress * 100)}%" aria-hidden="true"></span>
             </div>
           </div>
 
@@ -1357,6 +1364,9 @@ export class GameUI {
             break;
           case 'claim-ach':
             this.engine.claimAchievement(id);
+            break;
+          case 'quick-order':
+            this.engine.quickActOrder(Number(el.dataset.index ?? 0));
             break;
           case 'close-dialogue':
             this.storyPortrait.stop();

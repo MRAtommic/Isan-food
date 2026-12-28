@@ -446,6 +446,7 @@ export interface GameSnapshot {
   completedQuests: string[];
   activeDialogue: ActiveDialogue | null;
   dailyEvent: DailyEventId;
+  dailyFeaturedDish: DishId;
   dailyChallenge: DailyChallengeState;
   totalServedLifetime: number;
   bestCombo: number;

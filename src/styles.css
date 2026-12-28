@@ -994,6 +994,11 @@ body {
 }
 
 .order-slip {
+  appearance: none;
+  border: none;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
   min-width: 114px;
   background: var(--paper);
   color: var(--ink);
@@ -1002,7 +1007,27 @@ body {
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.36);
   border-top: 3px solid var(--terracotta);
   position: relative;
-  transition: transform 0.18s ease;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.order-slip.featured {
+  border-top-color: #d6982c;
+}
+
+.arch-badge.feat {
+  background: rgba(214, 152, 44, 0.22);
+  color: #7c4c07;
+}
+
+.day-progress-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--brass), var(--terracotta));
+  opacity: 0.85;
+  pointer-events: none;
+  transition: width 0.25s linear;
 }
 
 .order-slip:hover {
@@ -2446,11 +2471,31 @@ body {
   }
   .mortar-dock,
   .grill-dock {
-    padding: 7px 10px;
-    gap: 6px;
+    padding: 6px 10px !important;
+    gap: 5px !important;
+    bottom: 6px !important;
+  }
+  .mortar-micro-hint {
+    display: none;
+  }
+  .recipe-pill {
+    padding: 3px 9px;
+    font-size: 11px;
   }
   .ing-btn {
-    flex: 0 0 56px;
-    padding: 5px 3px;
+    flex: 0 0 54px;
+    padding: 4px 3px !important;
+    gap: 2px !important;
+  }
+  .ing-dot {
+    width: 11px;
+    height: 11px;
+  }
+  .ing-name {
+    font-size: 10px;
+  }
+  .grill-slot-card {
+    padding: 6px 8px;
+    gap: 4px;
   }
 }

@@ -158,6 +158,7 @@ export class GameEngine {
   private dishMastery: Partial<Record<DishId, number>> = {};
   private claimedAchievements: string[] = [];
   private dailyEvent: DailyEventId = 'normal';
+  private dailyFeaturedDish: DishId = 'somtam_thai';
   private dailyChallenge: DailyChallengeState = {
     id: 'dc_1',
     kind: 'serve_count',
@@ -641,6 +642,7 @@ export class GameEngine {
     this.dayTimer = 0;
     this.spawnTimer = 1.6;
     this.grillServedToday = 0;
+    this.dailyFeaturedDish = this.pickFeaturedDish();
     this.dailyChallenge = this.generateDailyChallenge(this.day);
     this.sound.playServeSuccess();
     if (!this.radioOn && !this.sound.isMuted()) {
@@ -862,6 +864,7 @@ export class GameEngine {
     // Roll a fresh Daily Special Event & Daily Challenge every morning for long-term replayability!
     const eventPool: DailyEventId[] = ['market_fair', 'rainy_pot', 'tourist_wave', 'bungfai_fest', 'herb_harvest'];
     this.dailyEvent = this.day >= 2 ? eventPool[(this.day - 2 + Math.floor(Math.random() * 2)) % eventPool.length] : 'normal';
+    this.dailyFeaturedDish = this.pickFeaturedDish();
     this.dailyChallenge = this.generateDailyChallenge(this.day);
 
     const rainy = this.dailyEvent === 'rainy_pot';
@@ -873,7 +876,10 @@ export class GameEngine {
     this.clearAllTables();
     this.sound.playUpgrade();
     const ev = DAILY_EVENTS[this.dailyEvent];
-    this.showToast(`วันที่ ${this.day} · ${ev.titleTh}: ${ev.shortTag}`, 'gold');
+    this.showToast(
+      `วันที่ ${this.day} · ${ev.titleTh} | เมนูเด่นวันนี้: ${RECIPES[this.dailyFeaturedDish].shortTh} (+40%)`,
+      'gold'
+    );
     this.spawnCustomer();
     this.emit();
   }
@@ -1334,6 +1340,7 @@ export class GameEngine {
     const steamerBonus = recipe.category === 'steamer' ? this.getUpgradeLevel('steamer_pro') * 0.18 : 0;
     const rainHotBonus =
       this.weather === 'rain' && (ord.dishId === 'tom_saep' || recipe.category === 'grill') ? 0.45 : 0;
+    const featuredBonus = ord.dishId === this.dailyFeaturedDish ? 0.40 : 0;
     const touristBonus = this.dailyEvent === 'tourist_wave' ? 0.15 : 0;
     const prestigeBonus = this.prestigeLevel * 0.15;
     const prevDishCount = this.dishMastery[ord.dishId] ?? 0;
@@ -1350,6 +1357,7 @@ export class GameEngine {
           prepBonus +
           steamerBonus +
           rainHotBonus +
+          featuredBonus +
           touristBonus +
           prestigeBonus +
           prevMastery.priceBonus +
@@ -1654,11 +1662,13 @@ export class GameEngine {
     if (open.length === 0) return;
     const table = open[Math.floor(Math.random() * open.length)];
 
-    // Menu pool includes any unlocked dishes from the Wet Market! Rain doubles demand for hot Tom Saep!
+    // Menu pool includes any unlocked dishes from the Wet Market! Featured dish & rainy soup are ordered more often!
     const menu = this.unlockedDishes;
     let dishId = menu[Math.floor(Math.random() * menu.length)];
-    if (this.weather === 'rain' && menu.includes('tom_saep') && Math.random() < 0.45) {
+    if (this.weather === 'rain' && menu.includes('tom_saep') && Math.random() < 0.42) {
       dishId = 'tom_saep';
+    } else if (menu.includes(this.dailyFeaturedDish) && Math.random() < 0.32) {
+      dishId = this.dailyFeaturedDish;
     }
 
     // Varied Customer Archetypes for dynamic excitement & tips!
@@ -1735,6 +1745,54 @@ export class GameEngine {
   notify(text: string, tone: ToastNotice['tone'] = 'gold'): void {
     this.showToast(text, tone);
     this.emit();
+  }
+
+  private pickFeaturedDish(): DishId {
+    const candidates = this.unlockedDishes.filter((d) => d !== 'khao_niao' && d !== this.dailyFeaturedDish);
+    const pool = candidates.length > 0 ? candidates : this.unlockedDishes;
+    return pool[Math.floor(Math.random() * pool.length)] ?? 'somtam_thai';
+  }
+
+  /** 1-tap smart order slip shortcut: serve if carrying, retrieve if held, or jump straight to cooking station! */
+  quickActOrder(tableIndex: number): void {
+    this.sound.unlock();
+    if (this.phase !== 'playing') return;
+    const t = this.tables[tableIndex];
+    if (!t || t.status !== 'waiting' || !t.order) return;
+    const needed: DishId[] = t.order.extraDishId ? [t.order.dishId, t.order.extraDishId] : [t.order.dishId];
+
+    // 1. Already carrying a matching dish -> walk straight to table & serve!
+    if (this.carried.some((c) => needed.includes(c.dishId))) {
+      this.activeDrawer = 'none';
+      this.cameraMode = 'overview';
+      const dest = TABLE_POSITIONS[tableIndex].clone().add(new THREE.Vector3(tableIndex % 2 === 0 ? 1.18 : -1.18, 0, 0));
+      this.world.chef.target = dest;
+      this.pendingAction = () => this.interactTable(tableIndex);
+      this.emit();
+      return;
+    }
+
+    // 2. Dish is parked on counter resting shelf -> pick it up & walk to serve!
+    const heldIdx = this.heldDishes.findIndex((h) => needed.includes(h.dishId));
+    if (heldIdx >= 0 && this.carried.length < 3) {
+      this.retrieveHeldDish(heldIdx);
+      const dest = TABLE_POSITIONS[tableIndex].clone().add(new THREE.Vector3(tableIndex % 2 === 0 ? 1.18 : -1.18, 0, 0));
+      this.world.chef.target = dest;
+      this.pendingAction = () => this.interactTable(tableIndex);
+      return;
+    }
+
+    // 3. Otherwise jump straight to the matching cooking station!
+    const targetDish = needed[0];
+    const cat = RECIPES[targetDish].category;
+    if (cat === 'mortar') {
+      this.setCameraMode('mortar');
+    } else if (cat === 'grill') {
+      this.selectedGrillDish = targetDish;
+      this.setCameraMode('grill');
+    } else {
+      this.pickupStickyRice(targetDish === 'tom_saep' ? 'tom_saep' : 'khao_niao');
+    }
   }
 
   private showToast(text: string, tone: ToastNotice['tone']): void {
@@ -2387,6 +2445,7 @@ export class GameEngine {
       completedQuests: [...this.completedQuests],
       activeDialogue: this.activeDialogue,
       dailyEvent: this.dailyEvent,
+      dailyFeaturedDish: this.dailyFeaturedDish,
       dailyChallenge: { ...this.dailyChallenge },
       totalServedLifetime: this.totalServedLifetime,
       bestCombo: this.bestCombo,
