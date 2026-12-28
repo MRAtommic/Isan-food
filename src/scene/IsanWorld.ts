@@ -35,10 +35,12 @@ export const DECK_Y = 0.22;
 export const COUNTER_TOP_Y = DECK_Y + 0.86; // 1.08m
 export const MORTAR_POS = new THREE.Vector3(0, COUNTER_TOP_Y, -2.12);
 export const GRILL_POS = new THREE.Vector3(-2.35, COUNTER_TOP_Y, -2.12);
-export const STEAMER_POS = new THREE.Vector3(2.35, COUNTER_TOP_Y, -2.12);
-export const RADIO_POS = new THREE.Vector3(1.38, COUNTER_TOP_Y, -2.26);
-export const HOLD_POS = new THREE.Vector3(-1.35, COUNTER_TOP_Y, -2.14);
-export const TRASH_POS = new THREE.Vector3(3.72, DECK_Y, -1.96);
+export const LAAB_POS = new THREE.Vector3(-3.24, COUNTER_TOP_Y, -2.12);
+export const STEAMER_POS = new THREE.Vector3(2.22, COUNTER_TOP_Y, -2.12);
+export const TOMSAEP_POS = new THREE.Vector3(3.12, COUNTER_TOP_Y, -2.12);
+export const RADIO_POS = new THREE.Vector3(1.32, COUNTER_TOP_Y, -2.26);
+export const HOLD_POS = new THREE.Vector3(-1.38, COUNTER_TOP_Y, -2.14);
+export const TRASH_POS = new THREE.Vector3(3.86, DECK_Y, -1.96);
 export const GARDEN_POS = new THREE.Vector3(-6.45, 0.0, 1.35);
 
 export const TABLE_POSITIONS: THREE.Vector3[] = [
@@ -53,10 +55,12 @@ export const TABLE_POSITIONS: THREE.Vector3[] = [
 export const STATION_STAND_POS = {
   mortar: new THREE.Vector3(0, DECK_Y, -1.08),
   grill: new THREE.Vector3(-2.35, DECK_Y, -1.08),
-  steamer: new THREE.Vector3(2.35, DECK_Y, -1.08),
-  radio: new THREE.Vector3(1.38, DECK_Y, -1.08),
-  hold: new THREE.Vector3(-1.35, DECK_Y, -1.08),
-  trash: new THREE.Vector3(3.38, DECK_Y, -1.08),
+  laab: new THREE.Vector3(-3.18, DECK_Y, -1.08),
+  steamer: new THREE.Vector3(2.22, DECK_Y, -1.08),
+  tomsaep: new THREE.Vector3(3.08, DECK_Y, -1.08),
+  radio: new THREE.Vector3(1.32, DECK_Y, -1.08),
+  hold: new THREE.Vector3(-1.38, DECK_Y, -1.08),
+  trash: new THREE.Vector3(3.48, DECK_Y, -1.08),
   garden: new THREE.Vector3(-5.65, 0.0, 1.35),
 };
 
@@ -146,7 +150,10 @@ export class IsanWorld {
   readonly floorMesh: THREE.Mesh;
   readonly town: TownDistrict;
   readonly tableVisuals: TableVisual[] = [];
-  readonly stationHitboxes: { kind: 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden' | 'hold' | 'trash'; mesh: THREE.Object3D }[] = [];
+  readonly stationHitboxes: {
+    kind: 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden' | 'hold' | 'trash' | 'laab' | 'tomsaep';
+    mesh: THREE.Object3D;
+  }[] = [];
   readonly ingredientBowls: Map<IngredientId, { group: THREE.Group; basePos: THREE.Vector3; highlight: THREE.Mesh }> = new Map();
   readonly skewerVisuals: SkewerVisual[] = [];
   readonly heldDishSlots: THREE.Group[] = [];
@@ -158,6 +165,11 @@ export class IsanWorld {
   private pestleBasePos = new THREE.Vector3(0.02, 0.065, 0);
   private pestleAnim = 0; // 0..1 pound impulse
   private mortarContentsGroup = new THREE.Group();
+  private laabLadleGroup: THREE.Group | null = null;
+  private laabContentsGroup = new THREE.Group();
+  private laabTossAnim = 0;
+  private tomSaepLadleGroup: THREE.Group | null = null;
+  private tomSaepDipAnim = 0;
   private bananaLeaves: THREE.Object3D[] = [];
   private lanternUpgradeGroup = new THREE.Group();
   private coolerUpgradeGroup = new THREE.Group();
@@ -957,6 +969,187 @@ export class IsanWorld {
     pedal.position.set(0, 0.03, 0.19);
     trashGroup.add(pedal);
     this.scene.add(trashGroup);
+
+    // 3D Stainless Laab Mixing Bowl & Stirring Ladle Station (หม้อรวนและคลุกลาบหมู ฝั่งซ้ายเคาน์เตอร์!)
+    const laabGroup = new THREE.Group();
+    laabGroup.position.copy(LAAB_POS);
+    const steelMat = new THREE.MeshStandardMaterial({ color: '#cfd6dc', roughness: 0.24, metalness: 0.85 });
+    const darkIronMat = new THREE.MeshStandardMaterial({ color: '#2a2826', roughness: 0.72, metalness: 0.45 });
+    const laabStove = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.09, 16), darkIronMat);
+    laabStove.position.y = 0.045;
+    laabStove.castShadow = true;
+    laabGroup.add(laabStove);
+    const laabPot = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.145, 0.15, 22, 1, false), steelMat);
+    laabPot.position.y = 0.16;
+    laabPot.castShadow = true;
+    laabPot.receiveShadow = true;
+    laabGroup.add(laabPot);
+    const laabRim = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.012, 8, 24), steelMat);
+    laabRim.rotation.x = Math.PI / 2;
+    laabRim.position.y = 0.235;
+    laabGroup.add(laabRim);
+    const laabInner = new THREE.Mesh(
+      new THREE.CircleGeometry(0.195, 20),
+      new THREE.MeshStandardMaterial({ color: '#565c62', roughness: 0.35, metalness: 0.75 })
+    );
+    laabInner.rotation.x = -Math.PI / 2;
+    laabInner.position.y = 0.14;
+    laabGroup.add(laabInner);
+    // Side handles on the mixing pot
+    for (const sx of [-0.22, 0.22]) {
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.008, 6, 12), steelMat);
+      handle.position.set(sx, 0.20, 0);
+      handle.rotation.y = Math.PI / 2;
+      laabGroup.add(handle);
+    }
+    // Dynamic Laab ingredients mound inside pot
+    this.laabContentsGroup.position.set(0, 0.165, 0);
+    laabGroup.add(this.laabContentsGroup);
+    // Animated stainless stirring ladle
+    const lLadle = new THREE.Group();
+    lLadle.position.set(0.02, 0.22, 0.0);
+    const lShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.34, 8), steelMat);
+    lShaft.position.set(0.06, 0.11, 0.04);
+    lShaft.rotation.z = -0.42;
+    lShaft.rotation.x = 0.22;
+    lLadle.add(lShaft);
+    const lScoop = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), steelMat);
+    lScoop.position.set(-0.01, -0.02, -0.01);
+    lLadle.add(lScoop);
+    this.laabLadleGroup = lLadle;
+    laabGroup.add(lLadle);
+    // Tiny side spice jars (ข้าวคั่ว & พริกป่น) next to Laab pot
+    const jar1 = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.06, 12), new THREE.MeshStandardMaterial({ color: '#d4b27a', roughness: 0.6 }));
+    jar1.position.set(-0.24, 0.03, 0.24);
+    laabGroup.add(jar1);
+    const jar2 = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.06, 12), new THREE.MeshStandardMaterial({ color: '#b52b1d', roughness: 0.6 }));
+    jar2.position.set(-0.10, 0.03, 0.28);
+    laabGroup.add(jar2);
+    this.scene.add(laabGroup);
+
+    // 3D Simmering Clay Tom Saep Pot + Charcoal Trivet + Ladle (หม้อดินต้มแซ่บเดือดปุดๆ ฝั่งขวาเคาน์เตอร์!)
+    const tsGroup = new THREE.Group();
+    tsGroup.position.copy(TOMSAEP_POS);
+    const clayPotMat = new THREE.MeshStandardMaterial({
+      map: this.clayTex.map,
+      normalMap: this.clayTex.normalMap,
+      normalScale: new THREE.Vector2(0.7, 0.7),
+      color: '#9c4324',
+      roughness: 0.76,
+    });
+    const tsStove = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 0.14, 16), darkIronMat);
+    tsStove.position.y = 0.07;
+    tsStove.castShadow = true;
+    tsGroup.add(tsStove);
+    const tsEmber = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.13, 0.13, 0.04, 14),
+      new THREE.MeshStandardMaterial({ color: '#451205', emissive: '#ff4810', emissiveIntensity: 2.8, roughness: 0.9 })
+    );
+    tsEmber.position.y = 0.125;
+    tsGroup.add(tsEmber);
+    // Rounded terracotta clay pot belly + flared rim
+    const tsBody = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 14), clayPotMat);
+    tsBody.scale.set(1.0, 0.78, 1.0);
+    tsBody.position.y = 0.255;
+    tsBody.castShadow = true;
+    tsBody.receiveShadow = true;
+    tsGroup.add(tsBody);
+    const tsRim = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.022, 10, 24), clayPotMat);
+    tsRim.rotation.x = Math.PI / 2;
+    tsRim.position.y = 0.365;
+    tsGroup.add(tsRim);
+    // Rich simmering red-orange spicy Tom Saep broth surface with herbs, pork ribs & chilies!
+    const tsBroth = new THREE.Mesh(
+      new THREE.CircleGeometry(0.175, 20),
+      new THREE.MeshStandardMaterial({ color: '#c43b18', emissive: '#591606', emissiveIntensity: 0.45, roughness: 0.14 })
+    );
+    tsBroth.rotation.x = -Math.PI / 2;
+    tsBroth.position.y = 0.355;
+    tsGroup.add(tsBroth);
+    const ribMat = new THREE.MeshStandardMaterial({ color: '#d4b898', roughness: 0.52 });
+    const herbMat = new THREE.MeshStandardMaterial({ color: '#3b7a2c', roughness: 0.46 });
+    const chiliMat = new THREE.MeshStandardMaterial({ color: '#d92818', roughness: 0.35 });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const r = 0.065 + (i % 2) * 0.04;
+      const item = new THREE.Mesh(
+        new THREE.SphereGeometry(i % 2 === 0 ? 0.026 : 0.018, 8, 6),
+        i % 3 === 0 ? ribMat : i % 3 === 1 ? herbMat : chiliMat
+      );
+      item.scale.set(1.3, 0.45, 0.9);
+      item.position.set(Math.cos(a) * r, 0.362, Math.sin(a) * r);
+      tsGroup.add(item);
+    }
+    // Ladle resting in the simmering Tom Saep pot!
+    const tsLadle = new THREE.Group();
+    tsLadle.position.set(0.04, 0.38, 0.02);
+    const tsHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.34, 8), steelMat);
+    tsHandle.position.set(0.06, 0.10, 0.04);
+    tsHandle.rotation.z = -0.52;
+    tsHandle.rotation.x = 0.28;
+    tsLadle.add(tsHandle);
+    const tsCup = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), steelMat);
+    tsCup.position.set(-0.02, -0.02, -0.02);
+    tsLadle.add(tsCup);
+    this.tomSaepLadleGroup = tsLadle;
+    tsGroup.add(tsLadle);
+    this.scene.add(tsGroup);
+  }
+
+  syncLaabPotVisual(added: string[]): void {
+    while (this.laabContentsGroup.children.length > 0) {
+      this.laabContentsGroup.remove(this.laabContentsGroup.children[0]);
+    }
+    if (added.length === 0) return;
+    if (added.includes('minced_pork')) {
+      const porkMat = new THREE.MeshStandardMaterial({ color: '#9c7258', roughness: 0.65 });
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        const r = 0.02 + (i % 3) * 0.045;
+        const bit = new THREE.Mesh(new THREE.DodecahedronGeometry(0.026, 0), porkMat);
+        bit.position.set(Math.cos(a) * r, 0.015 + (i % 2) * 0.012, Math.sin(a) * r);
+        this.laabContentsGroup.add(bit);
+      }
+    }
+    if (added.includes('roasted_rice')) {
+      const riceMat = new THREE.MeshStandardMaterial({ color: '#e2c288', roughness: 0.85 });
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 + 0.4;
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 5), riceMat);
+        dot.position.set(Math.cos(a) * 0.08, 0.036, Math.sin(a) * 0.08);
+        this.laabContentsGroup.add(dot);
+      }
+    }
+    if (added.includes('chili_flakes')) {
+      const chMat = new THREE.MeshStandardMaterial({ color: '#c42416', roughness: 0.6 });
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 + 0.2;
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 5), chMat);
+        dot.position.set(Math.cos(a) * 0.065, 0.038, Math.sin(a) * 0.065);
+        this.laabContentsGroup.add(dot);
+      }
+    }
+    if (added.includes('mint_herbs')) {
+      const mintMat = new THREE.MeshStandardMaterial({ color: '#38852c', roughness: 0.48 });
+      const shallotMat = new THREE.MeshStandardMaterial({ color: '#b55c78', roughness: 0.45 });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 5), i % 3 === 0 ? shallotMat : mintMat);
+        leaf.scale.set(1.4, 0.3, 0.9);
+        leaf.position.set(Math.cos(a) * 0.075, 0.044, Math.sin(a) * 0.075);
+        this.laabContentsGroup.add(leaf);
+      }
+    }
+  }
+
+  triggerLaabToss(): void {
+    this.laabTossAnim = 1.0;
+    this.cameraShake = 0.025;
+  }
+
+  triggerTomSaepLadle(): void {
+    this.tomSaepDipAnim = 1.0;
+    this.spawnTableSteam(TOMSAEP_POS.clone().add(new THREE.Vector3(0, -0.45, 0)));
   }
 
   syncHeldDishesVisual(held: { dishId: DishId }[]): void {
@@ -1587,7 +1780,7 @@ export class IsanWorld {
 
   private buildStationHitboxes(): THREE.Object3D {
     const mk = (
-      kind: 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden' | 'hold' | 'trash',
+      kind: 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden' | 'hold' | 'trash' | 'laab' | 'tomsaep',
       pos: THREE.Vector3,
       size: [number, number, number]
     ) => {
@@ -1602,8 +1795,10 @@ export class IsanWorld {
       return m;
     };
     const mortarHit = mk('mortar', MORTAR_POS, [0.55, 0.52, 0.55]);
-    mk('grill', GRILL_POS, [0.95, 0.72, 0.85]);
-    mk('steamer', STEAMER_POS, [0.95, 0.72, 0.85]);
+    mk('grill', GRILL_POS, [0.85, 0.72, 0.85]);
+    mk('laab', LAAB_POS, [0.68, 0.58, 0.68]);
+    mk('steamer', STEAMER_POS, [0.78, 0.72, 0.78]);
+    mk('tomsaep', TOMSAEP_POS, [0.68, 0.68, 0.68]);
     mk('radio', RADIO_POS, [0.52, 0.48, 0.42]);
     mk('hold', HOLD_POS, [0.82, 0.45, 0.48]);
     mk('trash', TRASH_POS, [0.52, 0.68, 0.52]);
@@ -1929,76 +2124,221 @@ export class IsanWorld {
     }
 
     if (dishId === 'tom_saep') {
-      // Authentic Thai clay hot pot (หม้อดินต้มแซ่บ) with simmering chili-herb broth!
-      const pot = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.115, 0.082, 0.105, 18),
-        new THREE.MeshStandardMaterial({ color: '#78341c', roughness: 0.72 })
-      );
-      pot.position.y = 0.052;
+      // Authentic Thai clay hot pot (หม้อดินต้มแซ่บ) with flared rim, side ears, crimson spicy broth, pork ribs & herbs!
+      const clayMat = new THREE.MeshStandardMaterial({ color: '#8c3c1e', roughness: 0.72 });
+      const pot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 12), clayMat);
+      pot.scale.set(1.0, 0.76, 1.0);
+      pot.position.y = 0.058;
       pot.castShadow = true;
       g.add(pot);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.013, 8, 18), clayMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.112;
+      g.add(rim);
+      for (const sx of [-0.105, 0.105]) {
+        const ear = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 6, 10), clayMat);
+        ear.position.set(sx, 0.088, 0);
+        g.add(ear);
+      }
       const broth = new THREE.Mesh(
-        new THREE.CircleGeometry(0.098, 16),
-        new THREE.MeshStandardMaterial({ color: '#b53a1d', roughness: 0.18 })
+        new THREE.CircleGeometry(0.088, 16),
+        new THREE.MeshStandardMaterial({ color: '#c43a18', emissive: '#4d1205', emissiveIntensity: 0.35, roughness: 0.14 })
       );
       broth.rotation.x = -Math.PI / 2;
-      broth.position.y = 0.102;
+      broth.position.y = 0.106;
       g.add(broth);
-      const herbMat = new THREE.MeshStandardMaterial({ color: '#42782e', roughness: 0.5 });
-      for (let i = 0; i < 4; i++) {
-        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), herbMat);
-        leaf.scale.set(1.4, 0.35, 0.9);
-        const a = (i / 4) * Math.PI * 2;
-        leaf.position.set(Math.cos(a) * 0.042, 0.108, Math.sin(a) * 0.042);
+      // Pork rib bone chunks + sliced chilies + fresh cilantro
+      const ribMat = new THREE.MeshStandardMaterial({ color: '#d8be9e', roughness: 0.5 });
+      const herbMat = new THREE.MeshStandardMaterial({ color: '#397a29', roughness: 0.45 });
+      const chiliMat = new THREE.MeshStandardMaterial({ color: '#d92416', roughness: 0.35 });
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + 0.3;
+        const rib = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.024, 4, 8), ribMat);
+        rib.rotation.z = Math.PI / 2;
+        rib.rotation.y = a;
+        rib.position.set(Math.cos(a) * 0.036, 0.11, Math.sin(a) * 0.036);
+        g.add(rib);
+      }
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 5), i % 2 === 0 ? herbMat : chiliMat);
+        leaf.scale.set(1.35, 0.3, 0.85);
+        leaf.position.set(Math.cos(a) * 0.048, 0.114, Math.sin(a) * 0.048);
         g.add(leaf);
       }
       return g;
     }
 
+    const isMeatPlatter = dishId === 'kai_yang' || dishId === 'kho_mu_yang' || dishId === 'sua_rong_hai' || dishId === 'luk_chin';
     const plate = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.135, 0.105, 0.022, 20),
+      new THREE.CylinderGeometry(0.138, 0.108, 0.022, 22),
       new THREE.MeshStandardMaterial({
-        color:
-          dishId === 'kai_yang' || dishId === 'kho_mu_yang' || dishId === 'sua_rong_hai' || dishId === 'luk_chin'
-            ? '#e6decb'
-            : '#b7c7b0',
-        roughness: 0.32,
+        color: dishId === 'laab_moo' ? '#ece8df' : isMeatPlatter ? '#e6decb' : '#b7c7b0',
+        roughness: 0.30,
       })
     );
     plate.position.y = 0.011;
     plate.castShadow = true;
     g.add(plate);
 
-    if (dishId === 'laab_moo') {
-      const meat = new THREE.Mesh(
-        new THREE.SphereGeometry(0.088, 12, 8),
-        new THREE.MeshStandardMaterial({ color: '#8a5842', roughness: 0.56 })
+    // Helper: tiny ceramic Nam Jim Jaew dipping sauce cup (ถ้วยน้ำจิ้มแจ่ว)
+    const addJaewCup = (x: number, z: number) => {
+      const cup = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.026, 0.020, 0.020, 12),
+        new THREE.MeshStandardMaterial({ color: '#f2ece0', roughness: 0.28 })
       );
-      meat.scale.set(1.0, 0.44, 1.0);
-      meat.position.y = 0.036;
-      g.add(meat);
-      const mintMat = new THREE.MeshStandardMaterial({ color: '#39732b', roughness: 0.48 });
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        const m = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 6), mintMat);
-        m.scale.set(1.2, 0.4, 0.8);
-        m.position.set(Math.cos(a) * 0.048, 0.06, Math.sin(a) * 0.048);
+      cup.position.set(x, 0.031, z);
+      g.add(cup);
+      const sauce = new THREE.Mesh(
+        new THREE.CircleGeometry(0.022, 10),
+        new THREE.MeshStandardMaterial({ color: '#6e1e0e', roughness: 0.18 })
+      );
+      sauce.rotation.x = -Math.PI / 2;
+      sauce.position.set(x, 0.042, z);
+      g.add(sauce);
+    };
+
+    if (dishId === 'laab_moo') {
+      // Authentic Laab Moo: fresh green cabbage leaf lining + textured minced pork crumbles + roasted rice + shallots + mint!
+      const cabMat = new THREE.MeshStandardMaterial({ color: '#78b04b', roughness: 0.55 });
+      const cabLeaf = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.102, 0.006, 14), cabMat);
+      cabLeaf.position.y = 0.024;
+      g.add(cabLeaf);
+      const porkMat = new THREE.MeshStandardMaterial({ color: '#9c7258', roughness: 0.68 });
+      const porkDarkMat = new THREE.MeshStandardMaterial({ color: '#7d543e', roughness: 0.72 });
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2 + (i % 3) * 0.4;
+        const r = i < 6 ? 0.024 : 0.056;
+        const bit = new THREE.Mesh(new THREE.DodecahedronGeometry(0.021, 0), i % 3 === 0 ? porkDarkMat : porkMat);
+        bit.scale.set(1.1, 0.65, 1.0);
+        bit.position.set(Math.cos(a) * r, i < 6 ? 0.048 : 0.036, Math.sin(a) * r);
+        bit.castShadow = true;
+        g.add(bit);
+      }
+      // Toasted rice powder (ข้าวคั่ว) + red chili flakes + sliced purple shallots + mint crown!
+      const riceMat = new THREE.MeshStandardMaterial({ color: '#e6c992', roughness: 0.85 });
+      const shallotMat = new THREE.MeshStandardMaterial({ color: '#c46082', roughness: 0.42 });
+      const mintMat = new THREE.MeshStandardMaterial({ color: '#2f7a26', roughness: 0.45 });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const speck = new THREE.Mesh(new THREE.SphereGeometry(0.009, 5, 5), i % 2 === 0 ? riceMat : shallotMat);
+        speck.position.set(Math.cos(a) * 0.048, 0.058, Math.sin(a) * 0.048);
+        g.add(speck);
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.017, 6, 5), mintMat);
+        m.scale.set(1.45, 0.28, 0.85);
+        m.position.set(Math.cos(a) * 0.032, 0.065, Math.sin(a) * 0.032);
         g.add(m);
       }
       return g;
     }
 
-    if (dishId === 'kai_yang' || dishId === 'kho_mu_yang' || dishId === 'sua_rong_hai') {
-      const col = dishId === 'sua_rong_hai' ? '#632919' : dishId === 'kho_mu_yang' ? '#b05a2d' : '#9c4b1e';
-      const meatMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.40 });
-      for (let i = -1; i <= 1; i++) {
-        const piece = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.088, 6, 10), meatMat);
-        piece.rotation.z = Math.PI / 2;
-        piece.position.set(0, 0.04, i * 0.042);
-        piece.castShadow = true;
-        g.add(piece);
+    if (dishId === 'sua_rong_hai') {
+      // Authentic Crying Tiger Beef (เสือร้องไห้): charred dark-brown exterior + rosy medium-rare sliced center + Nam Jim Jaew!
+      const searMat = new THREE.MeshStandardMaterial({ color: '#4a1d10', roughness: 0.46 });
+      const pinkMat = new THREE.MeshStandardMaterial({ color: '#c45a52', roughness: 0.35 });
+      for (let i = 0; i < 6; i++) {
+        const z = -0.058 + i * 0.023;
+        const slice = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.016, 0.018), searMat);
+        slice.position.set(-0.022, 0.034, z);
+        slice.rotation.x = 0.32;
+        slice.castShadow = true;
+        g.add(slice);
+        // Rosy medium-rare sliced interior strip!
+        const center = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.009, 0.019), pinkMat);
+        center.position.set(-0.022, 0.035, z + 0.001);
+        center.rotation.x = 0.32;
+        g.add(center);
       }
-    } else if (dishId === 'luk_chin') {
+      addJaewCup(0.072, 0.032);
+      // Fresh cucumber slices garnish
+      const cucMat = new THREE.MeshStandardMaterial({ color: '#8ac26b', roughness: 0.4 });
+      for (let c = 0; c < 2; c++) {
+        const sl = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.007, 10), cucMat);
+        sl.position.set(0.068, 0.027, -0.035 - c * 0.026);
+        g.add(sl);
+      }
+      return g;
+    }
+
+    if (dishId === 'kho_mu_yang') {
+      // Authentic Grilled Pork Neck (คอหมูย่าง): glossy honey-amber caramelized pork slices with marbled cream fat edge + Jaew!
+      const porkMat = new THREE.MeshStandardMaterial({ color: '#b8622e', roughness: 0.32 });
+      const fatMat = new THREE.MeshStandardMaterial({ color: '#f0d8b6', roughness: 0.38 });
+      for (let i = 0; i < 5; i++) {
+        const z = -0.052 + i * 0.026;
+        const slice = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.018, 0.020), porkMat);
+        slice.position.set(-0.022, 0.034, z);
+        slice.rotation.x = 0.28;
+        slice.castShadow = true;
+        g.add(slice);
+        const fatEdge = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.006, 0.021), fatMat);
+        fatEdge.position.set(-0.022, 0.043, z);
+        fatEdge.rotation.x = 0.28;
+        g.add(fatEdge);
+      }
+      addJaewCup(0.072, 0.025);
+      return g;
+    }
+
+    if (dishId === 'kai_yang') {
+      // Authentic Charcoal Grilled Chicken (ไก่ย่าง): banana-leaf lining + plump glazed chicken thigh & drumstick with bone tip!
+      const leafMat = new THREE.MeshStandardMaterial({ color: '#3b7328', roughness: 0.5 });
+      const leaf = new THREE.Mesh(new THREE.CircleGeometry(0.115, 14), leafMat);
+      leaf.rotation.x = -Math.PI / 2;
+      leaf.position.y = 0.024;
+      g.add(leaf);
+      const skinMat = new THREE.MeshStandardMaterial({ color: '#a84d18', roughness: 0.34 });
+      const boneMat = new THREE.MeshStandardMaterial({ color: '#efe6d5', roughness: 0.55 });
+      // Plump roasted thigh
+      const thigh = new THREE.Mesh(new THREE.SphereGeometry(0.054, 12, 10), skinMat);
+      thigh.scale.set(1.35, 0.62, 0.92);
+      thigh.position.set(-0.028, 0.048, -0.012);
+      thigh.castShadow = true;
+      g.add(thigh);
+      // Distinct drumstick + protruding bone tip!
+      const drum = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.055, 6, 10), skinMat);
+      drum.rotation.z = Math.PI / 2;
+      drum.rotation.y = 0.35;
+      drum.position.set(0.015, 0.044, 0.042);
+      drum.castShadow = true;
+      g.add(drum);
+      const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.007, 0.045, 8), boneMat);
+      bone.rotation.z = Math.PI / 2;
+      bone.rotation.y = 0.35;
+      bone.position.set(0.068, 0.044, 0.022);
+      g.add(bone);
+      addJaewCup(0.068, -0.045);
+      return g;
+    }
+
+    if (dishId === 'tam_taeng') {
+      // Distinct Cucumber Salad (ตำแตง): vibrant green-skinned pale cucumber ribbons + red tomato + lime!
+      const cucOuter = new THREE.MeshStandardMaterial({ color: '#4d9638', roughness: 0.42 });
+      const cucInner = new THREE.MeshStandardMaterial({ color: '#c8e8a8', roughness: 0.32 });
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        const r = 0.015 + (i % 3) * 0.024;
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.008, 0.014), i % 2 === 0 ? cucInner : cucOuter);
+        rib.position.set(Math.cos(a) * r, 0.032 + (i % 4) * 0.008, Math.sin(a) * r);
+        rib.rotation.set((i % 3) * 0.25, a, (i % 2) * 0.2);
+        g.add(rib);
+      }
+      const tomTmpl = this.ingredientPieceCache.get('tomato');
+      if (tomTmpl) {
+        for (let i = 0; i < 3; i++) {
+          const t = tomTmpl.clone(true);
+          const a = (i / 3) * Math.PI * 2;
+          t.position.set(Math.cos(a) * 0.062, 0.046, Math.sin(a) * 0.062);
+          g.add(t);
+        }
+      }
+      return g;
+    }
+
+    if (dishId === 'luk_chin') {
       const stickMat = new THREE.MeshStandardMaterial({ color: '#c8a56e', roughness: 0.72 });
       const ballMat = new THREE.MeshStandardMaterial({ color: '#d49e6a', roughness: 0.32 });
       for (let s = -1; s <= 1; s += 2) {
@@ -2057,6 +2397,23 @@ export class IsanWorld {
         crab.position.set(0.01, 0.066, 0.008);
         crab.scale.setScalar(0.92);
         g.add(crab);
+      }
+      if (dishId === 'tam_sua') {
+        // Distinct swirling white Khanom Jeen rice noodles (ขนมจีน) on Tam Sua!
+        const noodleMat = new THREE.MeshStandardMaterial({ color: '#f7f3ea', roughness: 0.48 });
+        for (let n = 0; n < 4; n++) {
+          const coil = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.007, 6, 12), noodleMat);
+          coil.rotation.x = Math.PI / 2;
+          const a = (n / 4) * Math.PI * 2;
+          coil.position.set(Math.cos(a) * 0.036, 0.064, Math.sin(a) * 0.036);
+          g.add(coil);
+        }
+        if (crabTmpl) {
+          const crab = crabTmpl.clone(true);
+          crab.position.set(0.01, 0.072, 0.01);
+          crab.scale.setScalar(0.88);
+          g.add(crab);
+        }
       }
     }
     return g;
@@ -2381,7 +2738,7 @@ export class IsanWorld {
     this.isTitleActive = isTitle;
     // Keep chef hidden in 1st-person AND during station close-ups (mortar/grill/steamer) so chef's back never blocks the view!
     const isFp = mode === 'overview' && !isTitle && perspective === 'fp';
-    const isStationClose = !isTitle && (mode === 'mortar' || mode === 'grill' || mode === 'steamer');
+    const isStationClose = !isTitle && (mode === 'mortar' || mode === 'grill' || mode === 'steamer' || mode === 'laab');
     this.chef.root.visible = !isFp && !isStationClose;
     this.town.updateInteriorCutaway(this.chef.pos, isFp);
 
@@ -2399,6 +2756,10 @@ export class IsanWorld {
       case 'grill':
         this.camDesiredPos.set(-2.35, 2.48, -0.58);
         this.camDesiredTarget.set(-2.35, COUNTER_TOP_Y + 0.24, -2.18);
+        break;
+      case 'laab':
+        this.camDesiredPos.set(-3.24, 2.38, -0.68);
+        this.camDesiredTarget.set(-3.24, COUNTER_TOP_Y + 0.16, -2.12);
         break;
       case 'steamer':
         this.camDesiredPos.set(2.35, 2.48, -0.58);
@@ -2634,6 +2995,44 @@ export class IsanWorld {
         this.pestleGroup.rotation.x = THREE.MathUtils.lerp(this.pestleGroup.rotation.x, this.pestleBaseRot.x, 0.2);
         this.pestleGroup.rotation.z = THREE.MathUtils.lerp(this.pestleGroup.rotation.z, this.pestleBaseRot.z, 0.2);
       }
+    }
+
+    // Laab pot stirring/tossing animation & Tom Saep ladle dip animation
+    if (this.laabLadleGroup) {
+      if (this.laabTossAnim > 0) {
+        this.laabTossAnim = Math.max(0, this.laabTossAnim - dt * 4.2);
+        const angle = (1 - this.laabTossAnim) * Math.PI * 2;
+        this.laabLadleGroup.rotation.y = angle;
+        this.laabLadleGroup.position.y = 0.22 + Math.sin(this.laabTossAnim * Math.PI) * 0.06;
+        this.laabContentsGroup.rotation.y += dt * 7.5;
+      } else {
+        this.laabLadleGroup.position.y = THREE.MathUtils.lerp(this.laabLadleGroup.position.y, 0.22, 0.2);
+      }
+    }
+    if (this.tomSaepLadleGroup) {
+      if (this.tomSaepDipAnim > 0) {
+        this.tomSaepDipAnim = Math.max(0, this.tomSaepDipAnim - dt * 3.0);
+        this.tomSaepLadleGroup.position.y = 0.38 + Math.sin(this.tomSaepDipAnim * Math.PI) * 0.14;
+      } else {
+        this.tomSaepLadleGroup.position.y = 0.38 + Math.sin(this.elapsed * 2.2) * 0.008;
+      }
+    }
+
+    // Periodic steam rising from the simmering Tom Saep clay pot!
+    if (Math.random() < dt * 4.2) {
+      const mat = new THREE.SpriteMaterial({ map: this.smokeTex, color: '#f8e6dc', transparent: true, opacity: 0.24, depthWrite: false });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.setScalar(0.14 + Math.random() * 0.08);
+      sp.position.set(TOMSAEP_POS.x + (Math.random() - 0.5) * 0.14, TOMSAEP_POS.y + 0.42, TOMSAEP_POS.z + (Math.random() - 0.5) * 0.14);
+      this.scene.add(sp);
+      this.particles.push({
+        sprite: sp,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 0.07, 0.52 + Math.random() * 0.2, 0),
+        life: 0,
+        maxLife: 1.4 + Math.random() * 0.4,
+        grow: 0.26,
+        kind: 'steam',
+      });
     }
 
     // Gentle tropical breeze swaying banana leaves + oscillating fan

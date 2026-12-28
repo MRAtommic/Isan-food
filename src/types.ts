@@ -38,10 +38,41 @@ export interface RecipeDef {
   nameTh: string;
   shortTh: string;
   price: number;
-  category: 'mortar' | 'grill' | 'steamer';
+  category: 'mortar' | 'grill' | 'steamer' | 'laab' | 'tomsaep';
   ingredients?: IngredientId[];
   poundsNeeded?: number;
   grillTime?: number;
+}
+
+export type LaabIngredientId =
+  | 'minced_pork'
+  | 'roasted_rice'
+  | 'chili_flakes'
+  | 'fish_sauce'
+  | 'lime_juice'
+  | 'mint_herbs';
+
+export interface LaabIngredientDef {
+  id: LaabIngredientId;
+  nameTh: string;
+  keyHint: string;
+  color: string;
+}
+
+export const LAAB_INGREDIENTS: LaabIngredientDef[] = [
+  { id: 'minced_pork', nameTh: 'หมูสับรวน', keyHint: '1', color: '#a87d63' },
+  { id: 'roasted_rice', nameTh: 'ข้าวคั่ว', keyHint: '2', color: '#d4b27a' },
+  { id: 'chili_flakes', nameTh: 'พริกป่น', keyHint: '3', color: '#b52b1d' },
+  { id: 'fish_sauce', nameTh: 'น้ำปลา', keyHint: '4', color: '#8f4818' },
+  { id: 'lime_juice', nameTh: 'มะนาว', keyHint: '5', color: '#8ab83d' },
+  { id: 'mint_herbs', nameTh: 'สะระแหน่-หอมแดง', keyHint: '6', color: '#3b8234' },
+];
+
+export interface LaabState {
+  ingredientsAdded: LaabIngredientId[];
+  tosses: number;
+  targetTosses: number;
+  readyToPlate: boolean;
 }
 
 export interface UpgradeDef {
@@ -67,7 +98,7 @@ export interface StaffDef {
   accentColor: string;
 }
 
-export type CameraMode = 'overview' | 'mortar' | 'grill' | 'steamer';
+export type CameraMode = 'overview' | 'mortar' | 'grill' | 'steamer' | 'laab';
 
 export type ViewPerspective = 'iso' | 'tp' | 'fp' | 'top';
 
@@ -416,6 +447,7 @@ export interface GameSnapshot {
   carried: CarriedDish[];
   heldDishes: CarriedDish[];
   mortar: MortarState;
+  laab: LaabState;
   grillSlots: GrillSlotState[];
   upgrades: UpgradeDef[];
   staff: StaffDef[];
@@ -455,7 +487,7 @@ export interface GameSnapshot {
   prestigeLevel: number;
   claimedAchievements: string[];
   readyAchievements: string[];
-  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'garden' | 'hold' | 'trash';
+  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'garden' | 'hold' | 'trash' | 'laab' | 'tomsaep';
   nearTableIndex: number;
   daySummary: DaySummary | null;
   toast: ToastNotice | null;
@@ -523,16 +555,14 @@ export const RECIPES: Record<DishId, RecipeDef> = {
     nameTh: 'ลาบหมูคั่วข้าวคั่ว',
     shortTh: 'ลาบหมู',
     price: 115,
-    category: 'mortar',
-    ingredients: ['chili', 'garlic', 'lime', 'fishsauce'],
-    poundsNeeded: 5,
+    category: 'laab',
   },
   tom_saep: {
     id: 'tom_saep',
     nameTh: 'ต้มแซ่บกระดูกอ่อนหม้อดิน',
     shortTh: 'ต้มแซ่บ',
     price: 135,
-    category: 'steamer',
+    category: 'tomsaep',
   },
   kai_yang: {
     id: 'kai_yang',
@@ -591,14 +621,14 @@ export const RECIPE_LEARN_BOOK: RecipeLearnDef[] = [
   {
     dishId: 'laab_moo',
     learnCost: 380,
-    noteTh: 'บันทึกของพ่อ: "คั่วข้าวเหนียวให้เหลืองหอม โรยพริกป่น น้ำปลา และมะนาวสด"',
-    hintTh: 'คลุกที่ครก (พริก กระเทียม มะนาว น้ำปลา) · จานละ ฿115',
+    noteTh: 'บันทึกของพ่อ: "รวนหมูสับให้สุกในหม้อ ใส่ข้าวคั่ว พริกป่น น้ำปลา มะนาว และใบสะระแหน่คลุกให้หอม"',
+    hintTh: 'คลุกที่หม้อลาบ (ฝั่งซ้ายเคาน์เตอร์) · จานละ ฿115',
   },
   {
     dishId: 'tom_saep',
     learnCost: 480,
-    noteTh: 'บันทึกของพ่อ: "เคี่ยวซุปสมุนไพรร้อนๆ ในหม้อดิน เสิร์ฟคู่ข้าวเหนียวขายดีมาก"',
-    hintTh: 'หยิบจากเตานึ่งหม้อร้อน · ชามละ ฿135',
+    noteTh: 'บันทึกของพ่อ: "เคี่ยวกระดูกอ่อนกับสมุนไพรในหม้อดินร้อนๆ ตักเสิร์ฟคู่ข้าวเหนียวขายดีมาก"',
+    hintTh: 'ตักจากหม้อดินต้มแซ่บ (ฝั่งขวาเคาน์เตอร์) · ชามละ ฿135',
   },
 ];
 

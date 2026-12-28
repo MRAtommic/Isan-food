@@ -7,6 +7,7 @@ import {
   getChefRank,
   getDishMasteryLevel,
   INGREDIENTS,
+  LAAB_INGREDIENTS,
   RADIO_STATIONS,
   RECIPE_LEARN_BOOK,
   RECIPES,
@@ -370,6 +371,9 @@ export class GameUI {
       Math.round(snap.mortar.pounds * 10),
       snap.mortar.readyToPlate,
       snap.mortar.matchedRecipe,
+      snap.laab.ingredientsAdded.join(','),
+      snap.laab.tosses,
+      snap.laab.readyToPlate,
       drawerOpen ? snap.grillSlots.length : snap.grillSlots.map((g) => `${g.state}:${Math.round(g.progress * 12)}`),
       snap.upgrades.map((u) => u.level),
       snap.staff.map((s) => s.hired),
@@ -583,7 +587,7 @@ export class GameUI {
           `
         ).join('');
 
-        const mortarMenu = (['somtam_thai', 'somtam_puplara', 'tam_taeng', 'tam_sua', 'laab_moo'] as const).filter((d) =>
+        const mortarMenu = (['somtam_thai', 'somtam_puplara', 'tam_taeng', 'tam_sua'] as const).filter((d) =>
           snap.unlockedDishes.includes(d)
         );
         const mortarTabs = mortarMenu
@@ -638,6 +642,51 @@ export class GameUI {
                   ? `<button class="btn-success btn-compact" data-action="plate">${iconSvg('check', 16)}<span>จัดจาน</span></button>`
                   : snap.mortar.readyToPlate && !snap.mortar.matchedRecipe
                   ? `<button class="btn-primary btn-compact" data-action="autofill-dish" data-id="${fallbackDish}"><span>เติมครบสูตร (${RECIPES[fallbackDish].shortTh})</span></button>`
+                  : ''
+              }
+            </div>
+          </div>
+        `);
+      } else if (snap.cameraMode === 'laab') {
+        // Dedicated Authentic Laab Tossing Dock (หม้อรวน & คลุกลาบหมู — ไม่ใช้ครกส้มตำ!)
+        const added = new Set(snap.laab.ingredientsAdded);
+        const pct = Math.round((snap.laab.tosses / snap.laab.targetTosses) * 100);
+        const allAdded = snap.laab.ingredientsAdded.length >= LAAB_INGREDIENTS.length;
+        const ingBtns = LAAB_INGREDIENTS.map(
+          (i) => `
+            <button class="ing-btn ${added.has(i.id) ? 'added' : ''}" data-action="add-laab-ing" data-id="${i.id}">
+              <span class="ing-dot" style="background:${i.color}"></span>
+              <span class="ing-name">${i.nameTh}</span>
+              <span class="ing-key hide-sm">${i.keyHint}</span>
+            </button>
+          `
+        ).join('');
+        parts.push(`
+          <div class="mortar-dock">
+            <div class="mortar-head">
+              <div class="mortar-head-left">
+                <span class="hud-label mortar-micro-hint">หม้อรวน & คลุกลาบหมู — ใส่เครื่องลาบแล้วคลุกด้วยทัพพีให้หอมข้าวคั่ว</span>
+                <div class="recipe-tabs swipe-strip">
+                  <button class="recipe-pill ${allAdded ? 'matched' : ''}" data-action="autofill-laab">
+                    ${iconSvg('laab_moo', 14)}<span>ใส่เครื่องลาบครบสูตร (${snap.laab.ingredientsAdded.length}/${LAAB_INGREDIENTS.length})</span>
+                  </button>
+                </div>
+              </div>
+              <button class="btn-secondary btn-icon-sm" data-action="cam-overview" aria-label="กลับ">${iconSvg('arrow-left', 15)}<span class="hide-sm">กลับ</span></button>
+            </div>
+            <div class="ingredient-grid">${ingBtns}</div>
+            <div class="mortar-actions">
+              <div class="pound-meter">
+                <span class="hud-label pound-pct">${pct}%</span>
+                <div class="pound-track"><div class="pound-fill ${snap.laab.readyToPlate ? 'done' : ''}" style="width:${pct}%"></div></div>
+              </div>
+              <button class="btn-secondary btn-compact" data-action="reset-laab">ล้างหม้อ</button>
+              <button class="btn-primary btn-compact" data-action="toss-laab">${iconSvg('laab_moo', 16)}<span>คลุกลาบ</span></button>
+              ${
+                snap.laab.readyToPlate
+                  ? `<button class="btn-success btn-compact" data-action="plate-laab">${iconSvg('check', 16)}<span>ตักใส่จาน</span></button>`
+                  : snap.laab.tosses >= snap.laab.targetTosses && !allAdded
+                  ? `<button class="btn-primary btn-compact" data-action="autofill-laab"><span>ใส่เครื่องให้ครบ</span></button>`
                   : ''
               }
             </div>
@@ -722,6 +771,12 @@ export class GameUI {
         } else if (snap.nearStation === 'steamer') {
           contextLabel = 'ข้าวเหนียว';
           contextIcon = 'steamer';
+        } else if (snap.nearStation === 'laab') {
+          contextLabel = 'หม้อคลุกลาบ';
+          contextIcon = 'laab_moo';
+        } else if (snap.nearStation === 'tomsaep') {
+          contextLabel = 'ตักต้มแซ่บ';
+          contextIcon = 'tom_saep';
         } else if (snap.nearStation === 'hold') {
           contextLabel = snap.carried.length > 0 && snap.heldDishes.length < 3 ? 'วางพักจาน' : 'หยิบจานพัก';
           contextIcon = 'shelf';
@@ -769,6 +824,11 @@ export class GameUI {
             <div class="hud-group">
               <button class="hud-btn" data-action="cam-mortar">${iconSvg('mortar', 15)}<span>ครก</span></button>
               <button class="hud-btn" data-action="cam-grill">${iconSvg('grill', 15)}<span>เตาย่าง</span></button>
+              ${
+                snap.unlockedDishes.includes('laab_moo')
+                  ? `<button class="hud-btn" data-action="cam-laab">${iconSvg('laab_moo', 15)}<span>หม้อลาบ</span></button>`
+                  : ''
+              }
               <button class="hud-btn" data-action="pick-rice">${iconSvg('steamer', 15)}<span>ข้าวเหนียว</span></button>
               ${
                 snap.unlockedDishes.includes('tom_saep')
@@ -837,6 +897,11 @@ export class GameUI {
               }
               <button class="menu-tile" data-action="cam-mortar">${iconSvg('mortar', 20)}<span>ไปที่ครก</span></button>
               <button class="menu-tile" data-action="cam-grill">${iconSvg('grill', 20)}<span>ไปเตาย่าง</span></button>
+              ${
+                snap.unlockedDishes.includes('laab_moo')
+                  ? `<button class="menu-tile" data-action="cam-laab">${iconSvg('laab_moo', 20)}<span>หม้อคลุกลาบ</span></button>`
+                  : ''
+              }
               ${
                 snap.unlockedDishes.includes('tom_saep')
                   ? `<button class="menu-tile" data-action="pick-tomsaep">${iconSvg('tom_saep', 20)}<span>ตักต้มแซ่บ</span></button>`
@@ -1444,6 +1509,24 @@ export class GameUI {
             break;
           case 'cam-grill':
             this.engine.setCameraMode('grill');
+            break;
+          case 'cam-laab':
+            this.engine.openLaabStation();
+            break;
+          case 'add-laab-ing':
+            this.engine.addLaabIngredient(id as any);
+            break;
+          case 'autofill-laab':
+            this.engine.autoFillLaab();
+            break;
+          case 'toss-laab':
+            this.engine.tossLaab();
+            break;
+          case 'plate-laab':
+            this.engine.plateLaab();
+            break;
+          case 'reset-laab':
+            this.engine.resetLaab();
             break;
           case 'pick-rice':
             this.engine.pickupStickyRice();

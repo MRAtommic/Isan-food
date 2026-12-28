@@ -8,11 +8,13 @@ import {
   GRILL_POS,
   HOLD_POS,
   IsanWorld,
+  LAAB_POS,
   MORTAR_POS,
   RADIO_POS,
   STATION_STAND_POS,
   STEAMER_POS,
   TABLE_POSITIONS,
+  TOMSAEP_POS,
   TRASH_POS,
 } from '../scene/IsanWorld';
 import { resolveWorldCollisions, VENUE_NAMES, VENUE_POSITIONS } from '../scene/TownDistrict';
@@ -41,6 +43,9 @@ import {
   INITIAL_STAFF,
   INITIAL_UPGRADES,
   IngredientId,
+  LAAB_INGREDIENTS,
+  LaabIngredientId,
+  LaabState,
   MortarState,
   OrderSnapshot,
   RADIO_STATIONS,
@@ -136,6 +141,12 @@ export class GameEngine {
     readyToPlate: false,
     sweetSpotPos: 0.5,
     sweetHits: 0,
+  };
+  private laab: LaabState = {
+    ingredientsAdded: [],
+    tosses: 0,
+    targetTosses: 5,
+    readyToPlate: false,
   };
   private grillSlots: GrillSlotState[] = [
     { index: 0, dishId: 'kai_yang', state: 'empty', progress: 0 },
@@ -959,7 +970,11 @@ export class GameEngine {
     } else if (this.nearStation === 'grill') {
       this.setCameraMode('grill');
     } else if (this.nearStation === 'steamer') {
-      this.pickupStickyRice();
+      this.pickupStickyRice('khao_niao');
+    } else if (this.nearStation === 'tomsaep') {
+      this.ladleTomSaep();
+    } else if (this.nearStation === 'laab') {
+      this.openLaabStation();
     } else if (this.nearStation === 'radio') {
       this.toggleRadio();
     } else if (this.nearStation === 'garden') {
@@ -1099,8 +1114,6 @@ export class GameEngine {
       this.mortar.matchedRecipe = 'somtam_thai';
     } else if (has('tam_taeng')) {
       this.mortar.matchedRecipe = 'tam_taeng';
-    } else if (has('laab_moo')) {
-      this.mortar.matchedRecipe = 'laab_moo';
     } else {
       this.mortar.matchedRecipe = null;
     }
@@ -1260,10 +1273,34 @@ export class GameEngine {
   }
 
   pickupStickyRice(dishId: 'khao_niao' | 'tom_saep' = 'khao_niao'): void {
+    if (dishId === 'tom_saep') {
+      this.ladleTomSaep();
+      return;
+    }
     this.sound.unlock();
     if (this.phase !== 'playing') return;
-    if (dishId === 'tom_saep' && !this.unlockedDishes.includes('tom_saep')) {
-      this.showToast('เปิดสมุดสูตรเพื่อเรียนรู้ "ต้มแซ่บ" ก่อน', 'gold');
+    if (this.carried.length >= 3) {
+      this.sound.playError();
+      this.showToast('ถาดเสิร์ฟเต็ม (3/3) — กดที่จานในถาดเพื่อทิ้ง หรือกด "พักจาน" วางบนเคาน์เตอร์', 'terracotta');
+      return;
+    }
+    this.carried.push({ dishId: 'khao_niao', quality: 1.0 });
+    this.syncChefTrayVisual();
+    this.sound.playPlate();
+    this.spawnPop(STEAMER_POS.clone().add(new THREE.Vector3(0, 0.55, 0)), 'ได้ข้าวเหนียว');
+    this.world.chef.target = null;
+    this.pendingAction = null;
+    this.isPointerDown = false;
+    this.isDraggingView = false;
+    this.cameraMode = 'overview';
+    this.emit();
+  }
+
+  ladleTomSaep(): void {
+    this.sound.unlock();
+    if (this.phase !== 'playing') return;
+    if (!this.unlockedDishes.includes('tom_saep')) {
+      this.showToast('เปิดสมุดสูตรของพ่อเพื่อเรียนรู้ "ต้มแซ่บหม้อดิน" ก่อนตักเสิร์ฟ', 'gold');
       return;
     }
     if (this.carried.length >= 3) {
@@ -1271,14 +1308,115 @@ export class GameEngine {
       this.showToast('ถาดเสิร์ฟเต็ม (3/3) — กดที่จานในถาดเพื่อทิ้ง หรือกด "พักจาน" วางบนเคาน์เตอร์', 'terracotta');
       return;
     }
-    this.carried.push({ dishId, quality: dishId === 'tom_saep' ? 1.15 : 1.0 });
+    this.carried.push({ dishId: 'tom_saep', quality: 1.15 });
     this.syncChefTrayVisual();
+    this.world.triggerTomSaepLadle();
+    this.sound.playSizzle();
     this.sound.playPlate();
-    this.spawnPop(STEAMER_POS.clone().add(new THREE.Vector3(0, 0.55, 0)), `ได้${RECIPES[dishId].shortTh}`);
+    this.spawnPop(TOMSAEP_POS.clone().add(new THREE.Vector3(0, 0.58, 0)), 'ตักต้มแซ่บหม้อดิน!');
     this.world.chef.target = null;
     this.pendingAction = null;
     this.isPointerDown = false;
     this.isDraggingView = false;
+    this.cameraMode = 'overview';
+    this.emit();
+  }
+
+  openLaabStation(): void {
+    this.sound.unlock();
+    if (this.phase !== 'playing') return;
+    if (!this.unlockedDishes.includes('laab_moo')) {
+      this.showToast('เปิดสมุดสูตรของพ่อเพื่อฝึกทำ "ลาบหมูคั่วข้าวคั่ว" ก่อนใช้งานหม้อคลุกลาบ', 'gold');
+      return;
+    }
+    this.setCameraMode('laab');
+  }
+
+  addLaabIngredient(id: LaabIngredientId): void {
+    this.sound.unlock();
+    if (this.phase !== 'playing') return;
+    if (!this.laab.ingredientsAdded.includes(id)) {
+      this.laab.ingredientsAdded.push(id);
+      this.world.syncLaabPotVisual(this.laab.ingredientsAdded);
+    }
+    this.sound.playIngredientDrop();
+    if (id === 'minced_pork') this.sound.playSizzle();
+    if (this.laab.tosses >= this.laab.targetTosses && this.laab.ingredientsAdded.length >= LAAB_INGREDIENTS.length) {
+      this.laab.readyToPlate = true;
+    }
+    this.emit();
+  }
+
+  autoFillLaab(): void {
+    this.sound.unlock();
+    const missing = LAAB_INGREDIENTS.map((i) => i.id).filter((id) => !this.laab.ingredientsAdded.includes(id));
+    if (missing.length === 0) {
+      this.showToast('ใส่เครื่องลาบครบแล้ว กด "คลุกลาบ" ได้เลย!', 'green');
+      return;
+    }
+    missing.forEach((id, idx) => {
+      setTimeout(() => this.addLaabIngredient(id), idx * 75);
+    });
+  }
+
+  tossLaab(): void {
+    this.sound.unlock();
+    if (this.phase !== 'playing') return;
+    if (this.laab.ingredientsAdded.length === 0) {
+      this.sound.playError();
+      this.showToast('ใส่หมูสับรวนและเครื่องลาบลงหม้อก่อนคลุก!', 'terracotta');
+      return;
+    }
+    if (this.laab.readyToPlate) {
+      this.plateLaab();
+      return;
+    }
+    this.laab.tosses = Math.min(this.laab.targetTosses, this.laab.tosses + 1);
+    this.world.triggerLaabToss();
+    this.sound.playSizzle();
+    if (this.laab.tosses >= this.laab.targetTosses) {
+      const complete = this.laab.ingredientsAdded.length >= LAAB_INGREDIENTS.length;
+      this.laab.readyToPlate = complete;
+      this.showToast(
+        complete
+          ? 'ลาบหมูคั่วข้าวคั่วหอมกรุ่นพร้อมแล้ว กด "ตักใส่จาน" ได้เลย!'
+          : 'คลุกเข้าที่แล้วแต่เครื่องยังไม่ครบ — กด "ใส่เครื่องครบสูตร" ด้านบนเพื่อเติมฟรี!',
+        complete ? 'green' : 'gold'
+      );
+    }
+    this.emit();
+  }
+
+  resetLaab(): void {
+    this.laab = {
+      ingredientsAdded: [],
+      tosses: 0,
+      targetTosses: 5,
+      readyToPlate: false,
+    };
+    this.world.syncLaabPotVisual([]);
+    this.emit();
+  }
+
+  plateLaab(): void {
+    this.sound.unlock();
+    if (this.laab.ingredientsAdded.length < LAAB_INGREDIENTS.length) {
+      this.sound.playError();
+      this.showToast('ใส่เครื่องลาบให้ครบ 6 อย่างก่อนตักใส่จาน', 'gold');
+      return;
+    }
+    if (this.carried.length >= 3) {
+      this.sound.playError();
+      this.showToast('ถาดเสิร์ฟเต็ม (3/3) — กดที่จานในถาดเพื่อทิ้ง หรือกด "พักจาน"', 'terracotta');
+      return;
+    }
+    this.carried.push({ dishId: 'laab_moo', quality: 1.12 });
+    this.syncChefTrayVisual();
+    this.sound.playPlate();
+    this.spawnPop(LAAB_POS.clone().add(new THREE.Vector3(0, 0.45, 0)), 'ได้ลาบหมูคั่วข้าวคั่ว!');
+    this.resetLaab();
+    this.world.chef.target = null;
+    this.pendingAction = null;
     this.cameraMode = 'overview';
     this.emit();
   }
@@ -1798,11 +1936,15 @@ export class GameEngine {
     const cat = RECIPES[targetDish].category;
     if (cat === 'mortar') {
       this.setCameraMode('mortar');
+    } else if (cat === 'laab') {
+      this.openLaabStation();
     } else if (cat === 'grill') {
       this.selectedGrillDish = targetDish;
       this.setCameraMode('grill');
+    } else if (cat === 'tomsaep') {
+      this.ladleTomSaep();
     } else {
-      this.pickupStickyRice(targetDish === 'tom_saep' ? 'tom_saep' : 'khao_niao');
+      this.pickupStickyRice('khao_niao');
     }
   }
 
@@ -1911,7 +2053,7 @@ export class GameEngine {
       false
     );
     if (stHits.length > 0) {
-      const kind = stHits[0].object.userData.station as 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden' | 'hold' | 'trash';
+      const kind = stHits[0].object.userData.station as 'mortar' | 'grill' | 'steamer' | 'radio' | 'garden' | 'hold' | 'trash' | 'laab' | 'tomsaep';
       if (kind === 'radio') {
         this.toggleRadio();
         return;
@@ -1919,7 +2061,9 @@ export class GameEngine {
       const stand = STATION_STAND_POS[kind].clone();
       this.world.chef.target = stand;
       this.pendingAction = () => {
-        if (kind === 'steamer') this.pickupStickyRice();
+        if (kind === 'steamer') this.pickupStickyRice('khao_niao');
+        else if (kind === 'tomsaep') this.ladleTomSaep();
+        else if (kind === 'laab') this.openLaabStation();
         else if (kind === 'garden') this.harvestGarden();
         else if (kind === 'hold') this.interactHoldShelf();
         else if (kind === 'trash') this.discardUnwantedOrLast();
@@ -2022,6 +2166,25 @@ export class GameEngine {
         }
         if (e.code === 'Enter' && this.mortar.readyToPlate) {
           this.plateMortar();
+          return;
+        }
+      }
+    }
+
+    if (this.cameraMode === 'laab') {
+      if (e.code === 'Space' && !e.repeat) {
+        this.tossLaab();
+        return;
+      }
+      if (!e.repeat) {
+        const key = e.key.toUpperCase();
+        const ling = LAAB_INGREDIENTS.find((i) => i.keyHint === key);
+        if (ling) {
+          this.addLaabIngredient(ling.id);
+          return;
+        }
+        if (e.code === 'Enter' && this.laab.readyToPlate) {
+          this.plateLaab();
           return;
         }
       }
@@ -2254,8 +2417,10 @@ export class GameEngine {
       }
     }
     if (p.distanceTo(STATION_STAND_POS.mortar) < 0.85) this.nearStation = 'mortar';
-    else if (p.distanceTo(STATION_STAND_POS.grill) < 0.85) this.nearStation = 'grill';
-    else if (p.distanceTo(STATION_STAND_POS.steamer) < 0.85) this.nearStation = 'steamer';
+    else if (p.distanceTo(STATION_STAND_POS.grill) < 0.80) this.nearStation = 'grill';
+    else if (p.distanceTo(STATION_STAND_POS.laab) < 0.85) this.nearStation = 'laab';
+    else if (p.distanceTo(STATION_STAND_POS.steamer) < 0.80) this.nearStation = 'steamer';
+    else if (p.distanceTo(STATION_STAND_POS.tomsaep) < 0.85) this.nearStation = 'tomsaep';
     else if (p.distanceTo(STATION_STAND_POS.hold) < 0.88 && (this.carried.length > 0 || this.heldDishes.length > 0)) this.nearStation = 'hold';
     else if (p.distanceTo(STATION_STAND_POS.trash) < 1.05 && this.carried.length > 0) this.nearStation = 'trash';
     else if (p.distanceTo(STATION_STAND_POS.radio) < 0.92) this.nearStation = 'radio';
@@ -2330,6 +2495,24 @@ export class GameEngine {
           hintTh: 'คลิกที่ครกส้มตำ หรือกดปุ่ม ครก ด้านล่าง',
           targetKind: 'mortar',
           targetPos: [STATION_STAND_POS.mortar.x, DECK_Y, STATION_STAND_POS.mortar.z],
+        };
+      }
+      if (rec.category === 'laab') {
+        return {
+          step: 1,
+          titleTh: `คลุก "${rec.shortTh}" ให้โต๊ะ ${waiting.index + 1}`,
+          hintTh: 'คลิกหม้อคลุกลาบ (ฝั่งซ้ายสุดเคาน์เตอร์) แล้วรวนคลุกเครื่องให้หอม',
+          targetKind: 'mortar',
+          targetPos: [STATION_STAND_POS.laab.x, DECK_Y, STATION_STAND_POS.laab.z],
+        };
+      }
+      if (rec.category === 'tomsaep') {
+        return {
+          step: 1,
+          titleTh: `ตัก "${rec.shortTh}" ให้โต๊ะ ${waiting.index + 1}`,
+          hintTh: 'คลิกหม้อดินต้มแซ่บ (ฝั่งขวาสุดเคาน์เตอร์) เพื่อตักซุปร้อนๆ',
+          targetKind: 'steamer',
+          targetPos: [STATION_STAND_POS.tomsaep.x, DECK_Y, STATION_STAND_POS.tomsaep.z],
         };
       }
       if (rec.category === 'grill') {
@@ -2428,6 +2611,10 @@ export class GameEngine {
         ...this.mortar,
         ingredientsAdded: [...this.mortar.ingredientsAdded],
       },
+      laab: {
+        ...this.laab,
+        ingredientsAdded: [...this.laab.ingredientsAdded],
+      },
       grillSlots: this.grillSlots.map((s) => ({ ...s })),
       upgrades: this.upgrades.map((u) => ({ ...u })),
       staff: this.staff.map((s) => ({ ...s })),
@@ -2491,6 +2678,12 @@ export class GameEngine {
         ['st_grill', GRILL_POS.clone().add(new THREE.Vector3(0, 0.56, 0.2)), 'เตาปิ้งย่าง'],
         ['st_steamer', STEAMER_POS.clone().add(new THREE.Vector3(0, 0.62, 0.2)), 'ข้าวเหนียว'],
       ];
+      if (this.unlockedDishes.includes('laab_moo') || !isNarrowMobile) {
+        stations.push(['st_laab', LAAB_POS.clone().add(new THREE.Vector3(0, 0.48, 0.15)), 'หม้อคลุกลาบ']);
+      }
+      if (this.unlockedDishes.includes('tom_saep') || !isNarrowMobile) {
+        stations.push(['st_tomsaep', TOMSAEP_POS.clone().add(new THREE.Vector3(0, 0.58, 0.15)), 'หม้อต้มแซ่บ']);
+      }
       if (!isNarrowMobile) {
         stations.push([
           'st_radio',
