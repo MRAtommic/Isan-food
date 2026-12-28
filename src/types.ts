@@ -428,6 +428,7 @@ export interface FamilyState {
   homeBuffActive: boolean;
   careDoneToday: boolean;
   mealDoneToday: boolean;
+  homeUpgrades: string[];
 }
 
 export interface DeliveryMission {

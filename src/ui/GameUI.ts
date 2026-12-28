@@ -379,6 +379,7 @@ export class GameUI {
       snap.family.warmth,
       snap.family.fatherRecovery,
       snap.family.fishCaught,
+      snap.family.homeUpgrades.length,
       snap.miniGame.kind,
       snap.miniGame.kind !== 'none' ? Math.round(snap.miniGame.cursor * 100) : 0,
       snap.miniGame.hits,
@@ -1094,8 +1095,31 @@ export class GameUI {
               </div>
 
               <div class="drawer-item">
+                <div class="drawer-item-top">
+                  <div style="flex:1">
+                    <div class="drawer-item-name">ตกแต่ง & อัพเกรดบ้านสวน (เห็นผล 3D จริงในบ้าน!)</div>
+                    <div class="drawer-item-desc">ซื้อของเข้าบ้านให้พ่อแม่น้องอยู่สบาย เพิ่มฟื้นตัวและความอบอุ่นถาวร</div>
+                  </div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px">
+                  ${[
+                    { id: 'home_ac', label: 'แอร์ห้องนอนพ่อ', cost: 320 },
+                    { id: 'home_cinema', label: 'ลำโพงคาราโอเกะ', cost: 380 },
+                    { id: 'home_feast', label: 'หม้อไฟโต๊ะอาหาร', cost: 290 },
+                    { id: 'home_pond_lights', label: 'โคมไฟบ่อปลา', cost: 350 },
+                  ]
+                    .map((u) => {
+                      const owned = fam.homeUpgrades.includes(u.id);
+                      return `<button class="${owned ? 'btn-secondary' : 'btn-primary'} btn-compact" data-action="buy-home-upg" data-id="${u.id}" ${owned || snap.cash < u.cost ? 'disabled' : ''}>${owned ? `${u.label} (มีแล้ว)` : `${u.label} ฿${u.cost}`}</button>`;
+                    })
+                    .join('')}
+                </div>
+              </div>
+
+              <div class="drawer-item">
                 <div class="drawer-item-foot">
                   <button class="btn-secondary btn-compact" data-action="return-shop">กลับไปหน้าร้านครัวอีสาน</button>
+                  <button class="btn-primary btn-compact" data-action="fireworks">จุดพลุฉลอง!</button>
                   <button class="btn-primary btn-compact" data-action="family-rest">นอนพักผ่อนจบวัน</button>
                 </div>
               </div>
@@ -1719,6 +1743,12 @@ export class GameUI {
             break;
           case 'close-duel':
             this.engine.closeRivalDuel();
+            break;
+          case 'buy-home-upg':
+            this.engine.buyHomeUpgrade(id);
+            break;
+          case 'fireworks':
+            this.engine.launchVillageFireworks();
             break;
           case 'return-shop':
             this.engine.returnToShop();

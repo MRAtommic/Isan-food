@@ -1923,6 +1923,46 @@ export class IsanWorld {
     this.fatherRig = dad;
   }
 
+  launchFireworks(bursts = 3): void {
+    const palette = ['#ffd452', '#ff5442', '#52e88a', '#64c8ff', '#ff8ae2'];
+    for (let b = 0; b < bursts; b++) {
+      const cx = (Math.random() - 0.5) * 32;
+      const cy = 9.5 + Math.random() * 6.5;
+      const cz = -12 - Math.random() * 14;
+      const col = palette[(b + Math.floor(Math.random() * palette.length)) % palette.length];
+      const sparks = 22;
+      for (let i = 0; i < sparks; i++) {
+        const mat = new THREE.SpriteMaterial({
+          map: this.glowTex,
+          color: i % 3 === 0 ? '#fff6d6' : col,
+          transparent: true,
+          opacity: 1.0,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        const sp = new THREE.Sprite(mat);
+        sp.scale.setScalar(0.42 + Math.random() * 0.25);
+        sp.position.set(cx, cy, cz);
+        this.scene.add(sp);
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const speed = 2.8 + Math.random() * 3.8;
+        this.particles.push({
+          sprite: sp,
+          vel: new THREE.Vector3(
+            Math.sin(phi) * Math.cos(theta) * speed,
+            Math.cos(phi) * speed + 1.4,
+            Math.sin(phi) * Math.sin(theta) * speed
+          ),
+          life: -b * 0.22,
+          maxLife: 1.15 + Math.random() * 0.45,
+          grow: -0.22,
+          kind: 'ember',
+        });
+      }
+    }
+  }
+
   spawnCoinBurst(pos: THREE.Vector3, count = 10): void {
     for (let i = 0; i < count; i++) {
       const mat = new THREE.SpriteMaterial({

@@ -162,6 +162,7 @@ export class GameEngine {
     homeBuffActive: false,
     careDoneToday: false,
     mealDoneToday: false,
+    homeUpgrades: [],
   };
   private miniGame: HomeMiniGameState = {
     kind: 'none',
@@ -1348,6 +1349,8 @@ export class GameEngine {
       this.combo += 4;
       this.bestCombo = Math.max(this.bestCombo, this.combo);
       this.world.spawnCoinBurst(MORTAR_POS, 18);
+      this.world.launchFireworks(4);
+      this.sound.playFirework();
       this.sound.playUpgrade();
       this.showToast(
         `ชนะศึกดวลส้มตำ! โค่นเชฟเก่งคว้าแชมป์สมัยที่ ${this.championWins} (+฿${prize} · +0.35★ · กระแสไวรัลทันที!)`,
@@ -1364,6 +1367,43 @@ export class GameEngine {
     this.duel.active = false;
     this.world.setRivalDuelVisible(false);
     this.cameraMode = 'overview';
+    this.emit();
+  }
+
+  buyHomeUpgrade(id: string): void {
+    this.sound.unlock();
+    const catalog: Record<string, { name: string; cost: number; rec: number; warmth: number }> = {
+      home_ac: { name: 'แอร์เย็นฉ่ำห้องนอนพ่อ', cost: 320, rec: 22, warmth: 15 },
+      home_cinema: { name: 'ชุดลำโพงคาราโอเกะครอบครัว', cost: 380, rec: 10, warmth: 25 },
+      home_feast: { name: 'หม้อไฟทองเหลืองโต๊ะกินข้าว', cost: 290, rec: 12, warmth: 20 },
+      home_pond_lights: { name: 'โคมไฟสวนรอบบ่อปลาหน้าบ้าน', cost: 350, rec: 8, warmth: 18 },
+    };
+    const item = catalog[id];
+    if (!item || this.family.homeUpgrades.includes(id)) return;
+    if (this.cash < item.cost) {
+      this.showToast(`ต้องมีเงิน ฿${item.cost} เพื่อซื้อ "${item.name}"`, 'terracotta');
+      this.sound.playError();
+      return;
+    }
+    this.cash -= item.cost;
+    this.family.homeUpgrades.push(id);
+    this.family.fatherRecovery = Math.min(100, this.family.fatherRecovery + item.rec);
+    this.family.warmth = Math.min(100, this.family.warmth + item.warmth);
+    this.family.homeBuffActive = true;
+    this.world.familyHome.applyHomeUpgrades(this.family.homeUpgrades);
+    this.world.launchFireworks(3);
+    this.sound.playFirework();
+    this.sound.playUpgrade();
+    this.showToast(`ติดตั้ง "${item.name}" ในบ้านสวนแล้ว! พ่อแม่น้องดีใจมาก (+${item.rec}% ฟื้นตัว)`, 'green');
+    this.emit();
+  }
+
+  launchVillageFireworks(): void {
+    this.sound.unlock();
+    this.world.launchFireworks(5);
+    this.sound.playFirework();
+    this.family.warmth = Math.min(100, this.family.warmth + 4);
+    this.showToast('จุดพลุงานวัดอีสานฉลองทั่วหมู่บ้าน! แหงนมองฟ้าดูพลุสวยๆ ได้เลย!', 'gold');
     this.emit();
   }
 
@@ -2714,6 +2754,14 @@ export class GameEngine {
       return;
     }
 
+    if (this.duel.active) {
+      if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+        e.preventDefault();
+        this.hitDuelPound();
+      }
+      return;
+    }
+
     if (this.cameraMode === 'mortar') {
       if (e.code === 'Space' && !e.repeat) {
         this.poundMortar();
@@ -3306,7 +3354,7 @@ export class GameEngine {
       duel: { ...this.duel },
       delivery: this.delivery ? { ...this.delivery } : null,
       deliveriesDone: this.deliveriesDone,
-      family: { ...this.family },
+      family: { ...this.family, homeUpgrades: [...this.family.homeUpgrades] },
       miniGame: { ...this.miniGame },
       nearTableIndex: this.nearTableIndex,
       daySummary: this.daySummary,

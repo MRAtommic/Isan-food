@@ -361,6 +361,38 @@ export class SoundEngine {
     src.stop(t + 0.36);
   }
 
+  playFirework(): void {
+    if (this.muted || !this.ctx || !this.noiseBuffer) return;
+    const t = this.ctx.currentTime;
+    // Deep warm boom + sparkling crackle burst!
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(135, t);
+    osc.frequency.exponentialRampToValueAtTime(36, t + 0.32);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.24, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.38);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 2600;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.001, t + 0.04);
+    ng.gain.linearRampToValueAtTime(0.16, t + 0.08);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.58);
+    src.connect(bp);
+    bp.connect(ng);
+    ng.connect(this.ctx.destination);
+    src.start(t + 0.04);
+    src.stop(t + 0.62);
+  }
+
   playHorn(): void {
     if (this.muted || !this.ctx) return;
     const t = this.ctx.currentTime;

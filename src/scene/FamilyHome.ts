@@ -79,6 +79,10 @@ export class FamilyHome {
   private dustPoints!: THREE.Points;
   private steamSprites: { sprite: THREE.Sprite; phase: number; baseY: number }[] = [];
   private ceilingFan: THREE.Object3D | null = null;
+  private acUnitGroup = new THREE.Group();
+  private cinemaUpgradeGroup = new THREE.Group();
+  private pondLanternsGroup = new THREE.Group();
+  private feastTableGroup = new THREE.Group();
 
   constructor(
     private woodTex: PbrTextureSet,
@@ -93,6 +97,7 @@ export class FamilyHome {
     this.buildSiblingStudyCorner();
     this.buildFrontGardenAndFishPond();
     this.buildVolumetricSunbeamsAndParticles();
+    this.buildHomeUpgradeMeshes();
 
     // Invisible click hitboxes for easy tap/click interaction inside & around home
     const mkHit = (pos: THREE.Vector3, size: [number, number, number], tag: string) => {
@@ -856,6 +861,80 @@ export class FamilyHome {
       this.group.add(sp);
       this.steamSprites.push({ sprite: sp, phase: i * 0.25, baseY: HOME_FLOOR_Y + 1.05 });
     }
+  }
+
+  private buildHomeUpgradeMeshes(): void {
+    const y = HOME_FLOOR_Y;
+    // 1. Wall-mounted Air Conditioner in Father's bedroom (แอร์เย็นฉ่ำ!)
+    const acBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.28, 0.22),
+      new THREE.MeshStandardMaterial({ color: '#f4f6f8', roughness: 0.28 })
+    );
+    acBody.position.set(-19.5, y + 2.38, -4.32);
+    this.acUnitGroup.add(acBody);
+    const acLed = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.03, 0.02),
+      new THREE.MeshStandardMaterial({ color: '#58e69a', emissive: '#38d984', emissiveIntensity: 3.0 })
+    );
+    acLed.position.set(-19.2, y + 2.33, -4.20);
+    this.acUnitGroup.add(acLed);
+    this.acUnitGroup.visible = false;
+    this.group.add(this.acUnitGroup);
+
+    // 2. Cinema Stereo Speakers & Gold Karaoke Mic Stand beside TV!
+    const spkMat = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.4, metalness: 0.35 });
+    const ringMat = new THREE.MeshStandardMaterial({ color: '#ffaa40', emissive: '#ff8822', emissiveIntensity: 2.2 });
+    for (const sx of [-14.48, -12.72]) {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.92, 0.24), spkMat);
+      tower.position.set(sx, y + 0.46, 2.52);
+      tower.castShadow = true;
+      this.cinemaUpgradeGroup.add(tower);
+      const woofer = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 6, 14), ringMat);
+      woofer.position.set(sx, y + 0.62, 2.39);
+      this.cinemaUpgradeGroup.add(woofer);
+    }
+    this.cinemaUpgradeGroup.visible = false;
+    this.group.add(this.cinemaUpgradeGroup);
+
+    // 3. Family Feast Hotpot & Golden Tableware on Dining Table!
+    const potMat = new THREE.MeshStandardMaterial({ color: '#d8a642', roughness: 0.26, metalness: 0.85 });
+    const hotpot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.14, 18), potMat);
+    hotpot.position.set(-14.3, y + 0.84, -1.92);
+    this.feastTableGroup.add(hotpot);
+    const soup = new THREE.Mesh(
+      new THREE.CircleGeometry(0.165, 16),
+      new THREE.MeshStandardMaterial({ color: '#d94c1e', emissive: '#751c06', emissiveIntensity: 0.6 })
+    );
+    soup.rotation.x = -Math.PI / 2;
+    soup.position.set(-14.3, y + 0.915, -1.92);
+    this.feastTableGroup.add(soup);
+    this.feastTableGroup.visible = false;
+    this.group.add(this.feastTableGroup);
+
+    // 4. Glowing Garden Lantern Posts around Front Fish Pond!
+    const postMat = new THREE.MeshStandardMaterial({ color: '#4d3019', roughness: 0.7 });
+    const bulbMat = new THREE.MeshStandardMaterial({ color: '#fff3cc', emissive: '#ffba48', emissiveIntensity: 3.4 });
+    const spots: [number, number][] = [[-11.6, 2.6], [-8.8, 2.5], [-8.8, 0.2], [-11.5, 0.2]];
+    for (const [lx, lz] of spots) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.05, 8), postMat);
+      p.position.set(lx, 0.52, lz);
+      this.pondLanternsGroup.add(p);
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), bulbMat);
+      b.position.set(lx, 1.08, lz);
+      this.pondLanternsGroup.add(b);
+    }
+    const pondGlow = new THREE.PointLight('#ffbd62', 2.4, 8.5, 1.6);
+    pondGlow.position.set(-10.3, 1.4, 1.4);
+    this.pondLanternsGroup.add(pondGlow);
+    this.pondLanternsGroup.visible = false;
+    this.group.add(this.pondLanternsGroup);
+  }
+
+  applyHomeUpgrades(owned: string[]): void {
+    this.acUnitGroup.visible = owned.includes('home_ac');
+    this.cinemaUpgradeGroup.visible = owned.includes('home_cinema');
+    this.feastTableGroup.visible = owned.includes('home_feast');
+    this.pondLanternsGroup.visible = owned.includes('home_pond_lights');
   }
 
   updateInteriorCutaway(chefPos: THREE.Vector3, isFirstPerson: boolean): void {
