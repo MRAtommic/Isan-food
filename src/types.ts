@@ -430,8 +430,20 @@ export interface FamilyState {
   mealDoneToday: boolean;
 }
 
+export interface DeliveryMission {
+  id: string;
+  recipientName: string;
+  locationName: string;
+  dishId: DishId;
+  targetPos: [number, number, number];
+  rewardCash: number;
+  timeLeft: number;
+  maxTime: number;
+  quoteDone: string;
+}
+
 export interface HomeMiniGameState {
-  kind: 'none' | 'fishing' | 'massage';
+  kind: 'none' | 'fishing' | 'massage' | 'takraw';
   cursor: number; // 0..1
   dir: 1 | -1;
   zoneStart: number;
@@ -509,8 +521,11 @@ export interface GameSnapshot {
   prestigeLevel: number;
   claimedAchievements: string[];
   readyAchievements: string[];
-  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'garden' | 'hold' | 'trash' | 'laab' | 'tomsaep' | 'home' | 'pond' | 'dog' | 'village_lake' | 'temple_bell';
+  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'garden' | 'hold' | 'trash' | 'laab' | 'tomsaep' | 'home' | 'pond' | 'dog' | 'village_lake' | 'temple_bell' | 'takraw_court' | 'delivery_target';
   inHome: boolean;
+  sprinting: boolean;
+  delivery: DeliveryMission | null;
+  deliveriesDone: number;
   family: FamilyState;
   miniGame: HomeMiniGameState;
   nearTableIndex: number;

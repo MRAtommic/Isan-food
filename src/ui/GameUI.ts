@@ -374,6 +374,15 @@ export class GameUI {
       snap.laab.ingredientsAdded.join(','),
       snap.laab.tosses,
       snap.laab.readyToPlate,
+      snap.inHome,
+      snap.sprinting,
+      snap.family.warmth,
+      snap.family.fatherRecovery,
+      snap.family.fishCaught,
+      snap.miniGame.kind,
+      snap.miniGame.kind !== 'none' ? Math.round(snap.miniGame.cursor * 100) : 0,
+      snap.miniGame.hits,
+      snap.delivery ? `${snap.delivery.id}:${Math.ceil(snap.delivery.timeLeft)}` : '',
       drawerOpen ? snap.grillSlots.length : snap.grillSlots.map((g) => `${g.state}:${Math.round(g.progress * 12)}`),
       snap.upgrades.map((u) => u.level),
       snap.staff.map((s) => s.hired),
@@ -561,6 +570,17 @@ export class GameUI {
                         <div class="obj-hint hide-sm">${snap.activeObjective.hintTh}</div>
                       </div>
                     </div>
+                    ${
+                      snap.delivery
+                        ? `<div class="objective-pill" style="border-color:rgba(240,192,90,0.68);background:rgba(48,32,14,0.88)">
+                            <span class="obj-dot" style="background:#f5c256"></span>
+                            <div class="obj-text">
+                              <div class="obj-title">ส่งด่วน: ${RECIPES[snap.delivery.dishId].shortTh} -> ${snap.delivery.recipientName} (+฿${snap.delivery.rewardCash})</div>
+                              <div class="obj-hint hide-sm">${snap.delivery.locationName} · เหลือ ${Math.ceil(snap.delivery.timeLeft)} วิ</div>
+                            </div>
+                          </div>`
+                        : ''
+                    }
                     ${badges.length > 0 ? `<div class="status-chips">${badges.join('')}</div>` : ''}
                   </div>`
                 : ''
@@ -801,6 +821,12 @@ export class GameUI {
         } else if (snap.nearStation === 'temple_bell') {
           contextLabel = 'ตีระฆังขอพร';
           contextIcon = 'bell';
+        } else if (snap.nearStation === 'takraw_court') {
+          contextLabel = 'เตะตะกร้อกับเด็กหมู่บ้าน';
+          contextIcon = 'quest';
+        } else if (snap.nearStation === 'delivery_target') {
+          contextLabel = 'ส่งเดลิเวอรี่รับเงิน!';
+          contextIcon = 'coin';
         } else if (snap.nearStation === 'home') {
           contextLabel = 'คุยกับพ่อ·แม่·น้อง';
           contextIcon = 'staff';
@@ -850,6 +876,7 @@ export class GameUI {
                   ? `<button class="hud-btn" data-action="pick-tomsaep">${iconSvg('tom_saep', 15)}<span>ต้มแซ่บ</span></button>`
                   : ''
               }
+              <button class="hud-btn ${snap.sprinting ? 'is-active' : ''}" data-action="toggle-sprint">${iconSvg('quest', 15)}<span>${snap.sprinting ? 'กำลังวิ่งไว' : 'วิ่งไว'}</span></button>
               <button class="hud-btn ${snap.inHome ? 'is-active' : ''}" data-action="${snap.inHome ? 'return-shop' : 'go-home'}">${iconSvg('staff', 15)}<span>${snap.inHome ? 'กลับร้าน' : 'กลับบ้าน'}</span></button>
               <button class="hud-btn" data-action="visit-village">${iconSvg('leaf', 15)}<span>หมู่บ้าน</span></button>
             </div>
@@ -900,6 +927,8 @@ export class GameUI {
             <div class="menu-grid">
               <button class="menu-tile" data-action="cycle-view">${iconSvg('camera', 20)}<span>เปลี่ยนมุมมอง (${viewTag})</span></button>
               <button class="menu-tile" data-action="${snap.inHome ? 'return-shop' : 'go-home'}">${iconSvg('staff', 20)}<span>${snap.inHome ? 'กลับไปหน้าร้าน' : 'กลับบ้านหาพ่อแม่'}</span></button>
+              <button class="menu-tile" data-action="toggle-sprint">${iconSvg('quest', 20)}<span>${snap.sprinting ? 'ปิดวิ่งไว' : 'เปิดวิ่งไว x2'}</span></button>
+              <button class="menu-tile" data-action="spawn-delivery">${iconSvg('coin', 20)}<span>รับงานส่งหมู่บ้าน</span></button>
               <button class="menu-tile" data-action="visit-village">${iconSvg('leaf', 20)}<span>เดินเที่ยวหมู่บ้าน</span></button>
               <button class="menu-tile" data-action="drawer-home">${iconSvg('quest', 20)}<span>ดูแลครอบครัว</span></button>
               <button class="menu-tile" data-action="toggle-fullscreen">${iconSvg(this.isFullscreen ? 'exit-fullscreen' : 'fullscreen', 20)}<span>${this.isFullscreen ? 'ออกเต็มจอ' : 'เล่นเต็มจอ'}</span></button>
@@ -1459,31 +1488,38 @@ export class GameUI {
       `);
     }
 
-    // Interactive Home Mini-Game Overlay (Pond Fishing & Father Rehab Massage)
+    // Interactive Home / Village Mini-Game Overlay (Pond Fishing, Father Rehab Massage, & Takraw Rally)
     if (snap.phase === 'playing' && snap.miniGame.kind !== 'none') {
       const mg = snap.miniGame;
       const isFish = mg.kind === 'fishing';
+      const isTakraw = mg.kind === 'takraw';
       const zoneLeft = Math.round(mg.zoneStart * 100);
       const zoneW = Math.round((mg.zoneEnd - mg.zoneStart) * 100);
       const cursorLeft = Math.round(mg.cursor * 100);
+      const title = isFish
+        ? 'มินิเกมตกปลาบึง / บ่อหน้าบ้าน'
+        : isTakraw
+        ? 'มินิเกมเตะตะกร้อวงหมู่บ้าน'
+        : 'มินิเกมนวดบำบัดฟื้นฟูขาพ่อ';
+      const btnText = isFish ? 'ดึงเบ็ด! (Space)' : isTakraw ? 'เตะโต้ตะกร้อ! (Space)' : 'นวดคลายเส้น! (Space)';
       parts.push(`
         <div class="minigame-overlay">
           <div class="minigame-card">
             <div class="drawer-head" style="margin-bottom:8px">
               <div>
-                <div class="drawer-title">${isFish ? 'มินิเกมตกปลาบ่อหน้าบ้าน' : 'มินิเกมนวดบำบัดฟื้นฟูขาพ่อ'}</div>
+                <div class="drawer-title">${title}</div>
                 <div class="hud-label">สำเร็จ ${mg.hits} / ${mg.targetHits} ครั้ง</div>
               </div>
               <button class="btn-secondary btn-compact" data-action="close-minigame">ปิด</button>
             </div>
             <div class="minigame-msg">${mg.message}</div>
             <div class="minigame-track">
-              <div class="minigame-zone ${isFish ? 'gold' : 'green'}" style="left:${zoneLeft}%;width:${zoneW}%"></div>
+              <div class="minigame-zone ${isFish || isTakraw ? 'gold' : 'green'}" style="left:${zoneLeft}%;width:${zoneW}%"></div>
               <div class="minigame-needle" style="left:${cursorLeft}%"></div>
             </div>
             <div class="minigame-foot">
-              <button class="${isFish ? 'btn-primary' : 'btn-success'} minigame-hit-btn" data-action="hit-minigame">
-                ${isFish ? 'ดึงเบ็ด! (Space)' : 'นวดคลายเส้น! (Space)'}
+              <button class="${isFish || isTakraw ? 'btn-primary' : 'btn-success'} minigame-hit-btn" data-action="hit-minigame">
+                ${btnText}
               </button>
             </div>
           </div>
@@ -1555,6 +1591,15 @@ export class GameUI {
             break;
           case 'visit-village':
             this.engine.visitVillage();
+            break;
+          case 'toggle-sprint':
+            this.engine.toggleSprint();
+            break;
+          case 'spawn-delivery':
+            this.engine.spawnVillageDelivery(true);
+            break;
+          case 'start-takraw':
+            this.engine.startTakrawMiniGame();
             break;
           case 'return-shop':
             this.engine.returnToShop();

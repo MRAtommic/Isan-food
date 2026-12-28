@@ -32,6 +32,7 @@ import {
   DailyChallengeState,
   DailyEventId,
   DaySummary,
+  DeliveryMission,
   DishId,
   FamilyState,
   GamePhase,
@@ -172,6 +173,10 @@ export class GameEngine {
     message: '',
   };
   private inHome = false;
+  private sprinting = false;
+  private delivery: DeliveryMission | null = null;
+  private deliveryCooldown = 16;
+  private deliveriesDone = 0;
   private grillSlots: GrillSlotState[] = [
     { index: 0, dishId: 'kai_yang', state: 'empty', progress: 0 },
     { index: 1, dishId: 'kai_yang', state: 'empty', progress: 0 },
@@ -1013,6 +1018,10 @@ export class GameEngine {
       this.petNearestVillageDog();
     } else if (this.nearStation === 'temple_bell') {
       this.ringTempleBell();
+    } else if (this.nearStation === 'takraw_court') {
+      this.startTakrawMiniGame();
+    } else if (this.nearStation === 'delivery_target') {
+      this.completeVillageDelivery();
     } else if (this.nearStation === 'home') {
       this.setDrawer('home');
     } else if (this.nearStation === 'table' && this.nearTableIndex >= 0) {
@@ -1168,6 +1177,12 @@ export class GameEngine {
           this.family.warmth = Math.min(100, this.family.warmth + 6);
           this.sound.playUpgrade();
           this.showToast(`ตกได้ "${caught.name}" ขายสด/ทำกับข้าวได้ +฿${caught.cash} และ +6 ความอบอุ่น!`, 'green');
+        } else if (mg.kind === 'takraw') {
+          this.cash += 120;
+          this.rating = Math.min(5.0, this.rating + 0.12);
+          this.family.warmth = Math.min(100, this.family.warmth + 10);
+          this.sound.playUpgrade();
+          this.showToast('ฟาดตะกร้อลงแต้มชัย! ชาวบ้านปรบมือสนั่นลาน (+฿120 · +0.12★ · +10 ความอบอุ่น)', 'green');
         } else {
           this.family.fatherRecovery = Math.min(100, this.family.fatherRecovery + 12);
           this.family.warmth = Math.min(100, this.family.warmth + 14);
@@ -1184,6 +1199,8 @@ export class GameEngine {
         mg.message =
           mg.kind === 'fishing'
             ? `เยี่ยม! ปลาติดเบ็ดแล้ว (${mg.hits}/${mg.targetHits}) ดึงต่อเลย!`
+            : mg.kind === 'takraw'
+            ? `ลูกสวย! โต้กลับไปแล้ว (${mg.hits}/${mg.targetHits}) เตรียมฟาดลูกต่อไป!`
             : `จังหวะนวดกำลังดี! (${mg.hits}/${mg.targetHits}) ทำต่อเลย`;
       }
     } else {
@@ -1193,6 +1210,110 @@ export class GameEngine {
           ? 'พลาดจังหวะนิดเดียว! รอเข็มเข้าแถบสีทองแล้วกดใหม่'
           : 'เบาไป/แรงไปนิด! กดให้ตรงแถบสีเขียวอ่อนโยน';
     }
+    this.emit();
+  }
+
+  toggleSprint(): void {
+    this.sound.unlock();
+    this.sprinting = !this.sprinting;
+    this.showToast(this.sprinting ? 'โหมดวิ่งไว! กด WASD หรือจอยสติ๊กวิ่งส่งของรอบหมู่บ้านได้เลย' : 'กลับสู่ความเร็วเดินปกติ', 'gold');
+    this.emit();
+  }
+
+  startTakrawMiniGame(): void {
+    this.sound.unlock();
+    this.clearAllInputs();
+    this.activeDrawer = 'none';
+    this.miniGame = {
+      kind: 'takraw',
+      cursor: 0.12,
+      dir: 1,
+      zoneStart: 0.36,
+      zoneEnd: 0.64,
+      hits: 0,
+      targetHits: 5,
+      message: 'เตะตะกร้อวงกับเด็กหมู่บ้าน! กด "เตะโต้!" หรือ Spacebar ตรงแถบทอง 5 ครั้งติด (เร็วขึ้นเรื่อยๆ!)',
+    };
+    this.emit();
+  }
+
+  spawnVillageDelivery(manual = false): void {
+    if (this.delivery) return;
+    const spots: { name: string; loc: string; pos: [number, number, number]; quote: string }[] = [
+      {
+        name: 'ลุงพราน (นักตกปลา)',
+        loc: 'บึงตกปลาหมู่บ้าน (ฝั่งขวา)',
+        pos: [28.5, 0.2, 0.45],
+        quote: 'ลุงพราน: "โอ้โห! นั่งตกปลาหิวพอดี แซ่บคักหลาย เอาทิปหนักๆ ไปเลย!"',
+      },
+      {
+        name: 'ตาอินทร์ & ยายศรี',
+        loc: 'หอระฆังหมู่บ้าน (ฝั่งซ้าย)',
+        pos: [-25.2, 0.06, 1.3],
+        quote: 'ยายศรี: "ขอบใจหลายเด้อหลาน เดินมาส่งถึงหน้าบ้านเลย ขอให้ขายดีๆ!"',
+      },
+      {
+        name: 'แก๊งเด็กเตะตะกร้อ',
+        loc: 'ลานเด็กเล่นหมู่บ้าน (ฝั่งขวา)',
+        pos: [16.8, 0.06, 2.0],
+        quote: 'เด็กหมู่บ้าน: "เย้! พี่เชฟมาส่งของอร่อย เตะตะกร้อเสร็จหิวพอดีเลย!"',
+      },
+      {
+        name: 'ป้าคำแผงผัก',
+        loc: 'ตลาดสดใหญ่อีสาน (ข้ามถนน)',
+        pos: [14.8, 0.06, 25.4],
+        quote: 'ป้าคำ: "ส่งไวทันใจจริงๆ! รสชาติเด็ดแบบนี้เดี๋ยวป้าช่วยบอกต่อลูกค้าให้!"',
+      },
+    ];
+    const pick = spots[Math.floor(Math.random() * spots.length)];
+    const pool = this.unlockedDishes.filter((d) => d !== 'khao_niao');
+    const dishId = pool[Math.floor(Math.random() * pool.length)] ?? 'somtam_thai';
+    const basePrice = RECIPES[dishId]?.price ?? 70;
+    const rewardCash = Math.round(basePrice * 2.1 + 65);
+    this.delivery = {
+      id: `dlv_${Date.now()}`,
+      recipientName: pick.name,
+      locationName: pick.loc,
+      dishId,
+      targetPos: pick.pos,
+      rewardCash,
+      timeLeft: 75,
+      maxTime: 75,
+      quoteDone: pick.quote,
+    };
+    if (manual) this.sound.playServeSuccess();
+    this.showToast(
+      `ออเดอร์เดลิเวอรี่หมู่บ้าน! ส่ง "${RECIPES[dishId].shortTh}" ให้ ${pick.name} (+฿${rewardCash})`,
+      'gold'
+    );
+    this.emit();
+  }
+
+  completeVillageDelivery(): void {
+    if (!this.delivery) return;
+    const idx = this.carried.findIndex((c) => c.dishId === this.delivery!.dishId);
+    if (idx < 0) {
+      this.showToast(`ยังไม่มี "${RECIPES[this.delivery.dishId].shortTh}" ในถาด — กลับไปทำที่ร้านแล้ววิ่งมาส่งนะ!`, 'terracotta');
+      this.sound.playError();
+      return;
+    }
+    const dlv = this.delivery;
+    this.carried.splice(idx, 1);
+    this.syncChefTrayVisual();
+    const speedBonus = dlv.timeLeft > dlv.maxTime * 0.45 ? 45 : 0;
+    const totalPay = dlv.rewardCash + speedBonus;
+    this.cash += totalPay;
+    this.revenueToday += totalPay;
+    this.deliveriesDone += 1;
+    this.combo += 2;
+    this.bestCombo = Math.max(this.bestCombo, this.combo);
+    this.rating = Math.min(5.0, this.rating + 0.16);
+    this.family.warmth = Math.min(100, this.family.warmth + 8);
+    this.sound.playUpgrade();
+    this.spawnPop(new THREE.Vector3(...dlv.targetPos).add(new THREE.Vector3(0, 1.5, 0)), `+฿${totalPay} ส่งด่วนสำเร็จ!`, false);
+    this.showToast(dlv.quoteDone + ` (+฿${totalPay}${speedBonus > 0 ? ' รวมโบนัสส่งไว!' : ''})`, 'green');
+    this.delivery = null;
+    this.deliveryCooldown = 28;
     this.emit();
   }
 
@@ -1769,14 +1890,27 @@ export class GameEngine {
     const workerFastTip = ord.archetype === 'worker' && ord.patience > 0.5 ? 0.10 : 0;
     const viralTip = this.viralBoost ? 0.05 : 0;
     const marketFairTip = this.dailyEvent === 'market_fair' ? 0.06 : 0;
+    const homeBuffTip = this.family.homeBuffActive ? 0.05 : 0;
     const tipRatio = Math.min(
-      0.26,
+      0.30,
       Math.max(
         0.03,
-        ord.patience * 0.14 + lanternTip + coolerTip + buaTip + workerFastTip + viralTip + marketFairTip + Math.min(0.12, this.tipBonusExtra)
+        ord.patience * 0.14 + lanternTip + coolerTip + buaTip + workerFastTip + viralTip + marketFairTip + homeBuffTip + Math.min(0.12, this.tipBonusExtra)
       )
     );
     const tip = Math.round(price * tipRatio);
+    const praiseQuotes = [
+      'แซ่บคัก! นัวปลาร้าถึงใจ!',
+      'หอมเตาถ่าน อร่อยเด็ด!',
+      'เผ็ดสะใจ เอาทิปไปเลย!',
+      'สมคำร่ำลือ ครัวอีสาน!',
+      'กินแล้วติดใจ 5 ดาวเต็ม!',
+    ];
+    this.spawnPop(
+      TABLE_POSITIONS[t.index].clone().add(new THREE.Vector3(0, 1.85, 0)),
+      praiseQuotes[this.totalServedLifetime % praiseQuotes.length],
+      false
+    );
 
     const prevRank = getChefRank(this.totalServedLifetime).current.level;
     this.cash += price + tip;
@@ -2702,6 +2836,15 @@ export class GameEngine {
         }
       }
     }
+    // Check active Village Delivery target proximity first!
+    if (this.delivery) {
+      const dp = new THREE.Vector3(...this.delivery.targetPos);
+      if (p.distanceTo(dp) < 3.4) {
+        this.nearStation = 'delivery_target';
+        this.nearTableIndex = -1;
+        return;
+      }
+    }
     this.inHome = p.x >= -21.2 && p.x <= -11.8 && p.z >= -4.6 && p.z <= 4.45;
     if (p.distanceTo(HOME_INTERACT_POS.fishPond) < 2.25) {
       this.nearStation = 'pond';
@@ -2710,6 +2853,11 @@ export class GameEngine {
     }
     if (p.distanceTo(VILLAGE_SPOTS.fishingPier) < 2.9) {
       this.nearStation = 'village_lake';
+      this.nearTableIndex = -1;
+      return;
+    }
+    if (p.distanceTo(VILLAGE_SPOTS.playground) < 3.4) {
+      this.nearStation = 'takraw_court';
       this.nearTableIndex = -1;
       return;
     }
@@ -2753,6 +2901,17 @@ export class GameEngine {
 
   /** Computes clear moment-to-moment next objective & positions the 3D Golden Guiding Beacon */
   private computeActiveObjective(): ActiveObjective {
+    // 0. If carrying the requested Village Delivery dish -> shine 3D golden beacon right at the villager!
+    if (this.delivery && this.carried.some((c) => c.dishId === this.delivery!.dishId)) {
+      return {
+        step: 3,
+        titleTh: `ส่งเดลิเวอรี่ให้ ${this.delivery.recipientName}`,
+        hintTh: `กด Shift วิ่งไปที่ ${this.delivery.locationName} แล้วกด E (+฿${this.delivery.rewardCash})`,
+        targetKind: 'market',
+        targetPos: this.delivery.targetPos,
+      };
+    }
+
     // 1. If carrying a dish that matches a waiting table -> highlight that table immediately!
     for (const t of this.tables) {
       if (t.status === 'waiting' && t.order) {
@@ -2968,6 +3127,9 @@ export class GameEngine {
       readyAchievements: this.getReadyAchievements(),
       nearStation: this.nearStation,
       inHome: this.inHome,
+      sprinting: this.sprinting || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'),
+      delivery: this.delivery ? { ...this.delivery } : null,
+      deliveriesDone: this.deliveriesDone,
       family: { ...this.family },
       miniGame: { ...this.miniGame },
       nearTableIndex: this.nearTableIndex,
@@ -3126,6 +3288,25 @@ export class GameEngine {
       const tod = this.moodOverride ?? THREE.MathUtils.clamp(this.dayTimer / this.dayDuration, 0, 1);
       this.world.updateAtmosphere(tod);
 
+      // Village Delivery Mission auto-spawn & live countdown!
+      if (this.delivery) {
+        this.delivery.timeLeft = Math.max(0, this.delivery.timeLeft - dt);
+        if (this.delivery.timeLeft <= 0) {
+          this.showToast(`หมดเวลาส่งเดลิเวอรี่ให้ ${this.delivery.recipientName} แล้ว รอออเดอร์รอบต่อไป!`, 'terracotta');
+          this.sound.playError();
+          this.delivery = null;
+          this.deliveryCooldown = 25;
+        }
+      } else if (this.shopOpen) {
+        this.deliveryCooldown -= dt;
+        if (this.deliveryCooldown <= 0) {
+          this.spawnVillageDelivery(false);
+        }
+      }
+
+      const isSprint = this.sprinting || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+      const baseSpeed = isSprint ? 7.2 : 3.85;
+
       // Universal Camera-Relative Keyboard + Analog Touch Joystick Movement!
       // Pause manual walking cleanly whenever a drawer/shop sheet is open
       if (this.cameraMode === 'overview' && this.activeDrawer === 'none') {
@@ -3140,7 +3321,7 @@ export class GameEngine {
         if (inputMag > 0.08) {
           this.pendingAction = null;
           this.world.chef.target = null;
-          const speed = 3.85 * inputMag;
+          const speed = baseSpeed * inputMag;
 
           // Project active camera's exact forward & right vectors onto the XZ floor plane
           const camDir = new THREE.Vector3();
@@ -3180,8 +3361,8 @@ export class GameEngine {
             this.world.chef.root.rotation.y = this.viewYaw;
           }
 
-          this.world.chef.walkPhase += dt * 12;
-          const sw = Math.sin(this.world.chef.walkPhase) * 0.55;
+          this.world.chef.walkPhase += dt * (isSprint ? 18 : 12);
+          const sw = Math.sin(this.world.chef.walkPhase) * (isSprint ? 0.72 : 0.55);
           this.world.chef.leftLeg.rotation.x = sw;
           this.world.chef.rightLeg.rotation.x = -sw;
           if (!this.world.chef.tray.visible) {
@@ -3195,7 +3376,7 @@ export class GameEngine {
         }
       }
 
-      const arrived = this.updateCharacter(this.world.chef, dt, 3.85);
+      const arrived = this.updateCharacter(this.world.chef, dt, baseSpeed);
       if (arrived && this.pendingAction) {
         const fn = this.pendingAction;
         this.pendingAction = null;
@@ -3325,9 +3506,14 @@ export class GameEngine {
       }
     }
 
-    // Animate active home mini-game timing bar (Fishing or Father Massage)
+    // Animate active home/village mini-game timing bar (Fishing, Father Massage, or escalating Takraw Rally!)
     if (this.miniGame.kind !== 'none') {
-      const speed = this.miniGame.kind === 'fishing' ? 1.15 : 0.85;
+      const speed =
+        this.miniGame.kind === 'takraw'
+          ? 1.05 + this.miniGame.hits * 0.22
+          : this.miniGame.kind === 'fishing'
+          ? 1.15
+          : 0.85;
       this.miniGame.cursor += this.miniGame.dir * dt * speed;
       if (this.miniGame.cursor >= 0.98) {
         this.miniGame.cursor = 0.98;
