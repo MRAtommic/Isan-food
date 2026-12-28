@@ -181,6 +181,9 @@ export class GameEngine {
   private deliveryCooldown = 16;
   private deliveriesDone = 0;
   private championWins = 0;
+  private dogPetsCount = 0;
+  private companionDogActive = false;
+  private friendships: Record<string, number> = {};
   private duel: RivalDuelState = {
     active: false,
     rivalName: 'เชฟเก่ง (แชมป์ส้มตำอำเภอ)',
@@ -357,6 +360,9 @@ export class GameEngine {
         family: this.family,
         championWins: this.championWins,
         deliveriesDone: this.deliveriesDone,
+        dogPetsCount: this.dogPetsCount,
+        companionDogActive: this.companionDogActive,
+        friendships: this.friendships,
         unlockedDishes: this.unlockedDishes,
         upgrades: this.upgrades.map((u) => ({ id: u.id, level: u.level, cost: u.cost })),
         staff: this.staff.map((s) => ({ id: s.id, hired: s.hired })),
@@ -400,6 +406,12 @@ export class GameEngine {
       }
       if (typeof data.championWins === 'number') this.championWins = data.championWins;
       if (typeof data.deliveriesDone === 'number') this.deliveriesDone = data.deliveriesDone;
+      if (typeof data.dogPetsCount === 'number') this.dogPetsCount = data.dogPetsCount;
+      if (typeof data.companionDogActive === 'boolean') {
+        this.companionDogActive = data.companionDogActive;
+        this.world.companionDogActive = data.companionDogActive;
+      }
+      if (data.friendships && typeof data.friendships === 'object') this.friendships = data.friendships;
       if (Array.isArray(data.unlockedDishes)) this.unlockedDishes = data.unlockedDishes;
       if (Array.isArray(data.upgrades)) {
         for (const su of data.upgrades) {
@@ -788,11 +800,21 @@ export class GameEngine {
     const done = this.completedQuests.includes(q.id);
     const hasDish = this.carried.some((c) => c.dishId === q.requiredDish);
     this.activeDrawer = 'none';
+    const voiceMap: Record<string, string> = {
+      pa_kham: './audio/npc/pa_kham_greet.mp3',
+      bang_khom: './audio/npc/bang_khom_greet.mp3',
+      hia_tong: './audio/npc/hia_tong_greet.mp3',
+    };
     this.activeDialogue = {
       speakerId: q.npcId,
       speakerName: q.npcName,
       speakerRole: q.npcRole,
       text: done ? q.dialogueDone : q.dialogueIntro,
+      audioUrl: voiceMap[q.npcId] ?? '',
+      emotion: done ? 'excited' : 'happy',
+      npcKey: q.npcId,
+      friendshipHearts: this.friendships[q.npcId] ?? 1,
+      favoriteDish: q.requiredDish,
       questId: q.id,
       canDeliver: !done && hasDish,
       isCompleted: done,
@@ -1043,20 +1065,22 @@ export class GameEngine {
       this.interactHoldShelf();
     } else if (this.nearStation === 'trash') {
       this.discardUnwantedOrLast();
-    } else if (this.nearStation === 'pond' || this.nearStation === 'village_lake') {
+    } else if (this.nearStation === 'pond') {
       this.startFishingMiniGame();
+    } else if (this.nearStation === 'village_lake') {
+      this.talkToVillager('lung_pran');
     } else if (this.nearStation === 'dog') {
       this.petNearestVillageDog();
     } else if (this.nearStation === 'temple_bell') {
-      this.ringTempleBell();
+      this.talkToVillager('ta_in');
     } else if (this.nearStation === 'takraw_court') {
-      this.startTakrawMiniGame();
+      this.talkToVillager('kid_bas');
     } else if (this.nearStation === 'delivery_target') {
       this.completeVillageDelivery();
     } else if (this.nearStation === 'bike') {
       this.toggleRideMotorbike();
     } else if (this.nearStation === 'home') {
-      this.setDrawer('home');
+      this.talkToNearestFamilyMember();
     } else if (this.nearStation === 'table' && this.nearTableIndex >= 0) {
       this.interactTable(this.nearTableIndex);
     }
@@ -1417,6 +1441,19 @@ export class GameEngine {
         `ชนะศึกดวลส้มตำ! โค่นเชฟเก่งคว้าแชมป์สมัยที่ ${this.championWins} (+฿${prize} · +0.35★ · กระแสไวรัลทันที!)`,
         'green'
       );
+      this.activeDialogue = {
+        speakerId: 'chef_keng',
+        speakerName: 'เชฟเก่ง',
+        speakerRole: 'อดีตแชมป์ส้มตำอำเภอ',
+        text: '“ยอมเลย! จังหวะครกไฟลุกของนายมันสุดยอดจริงๆ วันนี้ฉันขอยกตำแหน่งแชมป์ส้มตำหมู่บ้านให้เลย!”',
+        audioUrl: './audio/npc/chef_keng_lose.mp3',
+        emotion: 'excited',
+        npcKey: 'chef_keng',
+        friendshipHearts: Math.min(5, (this.friendships['chef_keng'] ?? 1) + 2),
+        choices: [{ label: 'ขอบคุณครับเชฟเก่ง!', action: 'close-dialogue', tone: 'success' }],
+      };
+      this.friendships['chef_keng'] = Math.min(5, (this.friendships['chef_keng'] ?? 1) + 2);
+      this.saveState();
     } else {
       this.sound.playError();
       this.showToast('เชฟเก่งเฉือนชนะไปนิดเดียว! กดท้าดวลแก้มือใหม่ได้ตลอดเลย!', 'terracotta');
@@ -1570,14 +1607,256 @@ export class GameEngine {
     this.emit();
   }
 
+  talkToNearestFamilyMember(): void {
+    const p = this.world.chef.pos;
+    const dDad = p.distanceTo(new THREE.Vector3(-17.85, HOME_FLOOR_Y, -2.55));
+    const dMom = p.distanceTo(new THREE.Vector3(-14.65, HOME_FLOOR_Y, -3.12));
+    const dKid = p.distanceTo(new THREE.Vector3(-19.05, HOME_FLOOR_Y, 0.92));
+    if (dKid <= dDad && dKid <= dMom) this.talkToVillager('kid');
+    else if (dMom <= dDad) this.talkToVillager('mom');
+    else this.talkToVillager('dad');
+  }
+
+  talkToVillager(
+    npcKey: 'dad' | 'mom' | 'kid' | 'lung_pran' | 'ta_in' | 'yai_sri' | 'kid_bas' | 'chef_keng' | 'vip_vlogger'
+  ): void {
+    this.sound.unlock();
+    this.clearAllInputs();
+    this.activeDrawer = 'none';
+    const curHearts = this.friendships[npcKey] ?? 0;
+    if (curHearts < 1) this.friendships[npcKey] = 1;
+    const hearts = this.friendships[npcKey];
+    const hasFood = this.carried.length > 0;
+
+    if (npcKey === 'dad') {
+      this.activeDialogue = {
+        speakerId: 'dad',
+        speakerName: 'พ่อสมบูรณ์',
+        speakerRole: `เจ้าของสูตรดั้งเดิม · พักฟื้นที่บ้าน (${this.family.fatherRecovery}%)`,
+        text: '“เหนื่อยไหมลูก แวะกลับมานั่งพักคุยกับพ่อก่อนเถอะ ขอบใจนะที่ดูแลร้านครัวอีสานแทนพ่อทุกวัน”',
+        audioUrl: './audio/npc/dad_home_greet.mp3',
+        emotion: 'warm',
+        npcKey: 'dad',
+        friendshipHearts: Math.max(3, hearts),
+        favoriteDish: 'tom_saep',
+        choices: [
+          { label: 'นวดบำบัดฟื้นฟูขาพ่อ', action: 'dlg-massage', tone: 'success' },
+          ...(hasFood ? [{ label: 'ฝากอาหารจากถาดให้พ่อชิม', action: 'dlg-gift', id: 'dad', tone: 'primary' as const }] : []),
+          { label: 'คุยกับแม่คำ', action: 'dlg-talk', id: 'mom', tone: 'secondary' },
+          { label: 'เปิดหน้าดูแล & แต่งบ้าน', action: 'dlg-open-home', tone: 'secondary' },
+        ],
+      };
+    } else if (npcKey === 'mom') {
+      this.activeDialogue = {
+        speakerId: 'mom',
+        speakerName: 'แม่คำ',
+        speakerRole: 'แม่บ้านแสนอบอุ่น · ครัวบ้านสวน',
+        text: '“กลับมาบ้านแล้วเหรอลูก แม่ต้มน้ำอุ่นเตรียมไว้ให้แล้ว พ่อเขาคิดถึงลูกทุกวันเลยนะ”',
+        audioUrl: './audio/npc/mom_home_greet.mp3',
+        emotion: 'warm',
+        npcKey: 'mom',
+        friendshipHearts: Math.max(3, hearts),
+        favoriteDish: 'somtam_thai',
+        choices: [
+          ...(hasFood ? [{ label: 'ฝากกับข้าวจากร้านให้แม่คำ', action: 'dlg-gift', id: 'mom', tone: 'success' as const }] : []),
+          { label: 'คุยกับน้องต้นข้าว', action: 'dlg-talk', id: 'kid', tone: 'primary' },
+          { label: 'เปิดหน้าดูแล & แต่งบ้าน', action: 'dlg-open-home', tone: 'secondary' },
+        ],
+      };
+    } else if (npcKey === 'kid') {
+      this.activeDialogue = {
+        speakerId: 'kid',
+        speakerName: 'น้องต้นข้าว',
+        speakerRole: 'น้องสาวคนเล็ก · โต๊ะทำการบ้าน',
+        text: '“พี่กลับมาแล้ว! วันนี้หนูทำการบ้านเสร็จหมดแล้วนะ เย็นนี้พี่พาหนูไปดูพลุงานวัดด้วยได้ไหม!”',
+        audioUrl: './audio/npc/kid_home_greet.mp3',
+        emotion: 'happy',
+        npcKey: 'kid',
+        friendshipHearts: Math.max(3, hearts),
+        favoriteDish: 'kai_yang',
+        choices: [
+          { label: 'จุดพลุงานวัดให้น้องดูเลย!', action: 'dlg-fireworks', tone: 'primary' },
+          ...(hasFood ? [{ label: 'แบ่งของอร่อยให้น้องกิน', action: 'dlg-gift', id: 'kid', tone: 'success' as const }] : []),
+          { label: 'คุยกับพ่อสมบูรณ์', action: 'dlg-talk', id: 'dad', tone: 'secondary' },
+        ],
+      };
+    } else if (npcKey === 'lung_pran') {
+      this.activeDialogue = {
+        speakerId: 'lung_pran',
+        speakerName: 'ลุงพราน',
+        speakerRole: 'เซียนตกปลาประจำหมู่บ้าน · บึงหนองบัว',
+        text: '“อ้าว เชฟครัวอีสาน! แวะมาดูลุงตกปลาเหรอ วันนี้ปลาช่อนในบึงหนองบัวตัวเบ้อเริ่มเลยนะ ลองหย่อนเบ็ดดูไหมล่ะ!”',
+        audioUrl: './audio/npc/lung_pran_greet.mp3',
+        emotion: 'happy',
+        npcKey: 'lung_pran',
+        friendshipHearts: hearts,
+        favoriteDish: 'tom_saep',
+        choices: [
+          { label: 'ลงเบ็ดตกปลาด้วยกัน!', action: 'dlg-fishing', tone: 'primary' },
+          ...(hasFood ? [{ label: 'ฝากอาหารให้ลุงพราน (+2 มิตรภาพ)', action: 'dlg-gift', id: 'lung_pran', tone: 'success' as const }] : []),
+        ],
+      };
+    } else if (npcKey === 'ta_in') {
+      this.activeDialogue = {
+        speakerId: 'ta_in',
+        speakerName: 'ตาอินทร์',
+        speakerRole: 'ผู้เฒ่าประจำหมู่บ้าน · หอระฆังหนองบัว',
+        text: '“มาแล้วเหรอหลานรัก แวะมาตีระฆังขอพรหน้าศาลาสิ ตาขอให้พ่อเอ็งหายเจ็บขาไวๆ แล้วร้านครัวอีสานขายดีเป็นเทน้ำเทท่าเด้อ”',
+        audioUrl: './audio/npc/ta_in_greet.mp3',
+        emotion: 'warm',
+        npcKey: 'ta_in',
+        friendshipHearts: hearts,
+        favoriteDish: 'kai_yang',
+        choices: [
+          { label: 'ตีระฆังขอพรร่วมกับตาอินทร์', action: 'dlg-bell', tone: 'primary' },
+          { label: 'หันไปคุยกับยายศรี', action: 'dlg-talk', id: 'yai_sri', tone: 'secondary' },
+          ...(hasFood ? [{ label: 'ฝากกับข้าวให้ตาอินทร์', action: 'dlg-gift', id: 'ta_in', tone: 'success' as const }] : []),
+        ],
+      };
+    } else if (npcKey === 'yai_sri') {
+      this.activeDialogue = {
+        speakerId: 'yai_sri',
+        speakerName: 'ยายศรี',
+        speakerRole: 'ผู้เฒ่าใจดี · ศาลาฝั่งตะวันตก',
+        text: '“หลานเอ๊ย ขยันแบบนี้ยายเห็นแล้วชื่นใจ ว่างๆ ขับซาเล้งแวะเอาส้มตำมาขายหน้าศาลาบ้างนะ ยายรออุดหนุนอยู่”',
+        audioUrl: './audio/npc/yai_sri_greet.mp3',
+        emotion: 'warm',
+        npcKey: 'yai_sri',
+        friendshipHearts: hearts,
+        favoriteDish: 'somtam_thai',
+        choices: [
+          { label: 'ตีระฆังขอพรหน้าศาลา', action: 'dlg-bell', tone: 'primary' },
+          ...(hasFood ? [{ label: 'ฝากส้มตำให้ยายศรีชิม', action: 'dlg-gift', id: 'yai_sri', tone: 'success' as const }] : []),
+          { label: 'คุยกับตาอินทร์', action: 'dlg-talk', id: 'ta_in', tone: 'secondary' },
+        ],
+      };
+    } else if (npcKey === 'kid_bas') {
+      this.activeDialogue = {
+        speakerId: 'kid_bas',
+        speakerName: 'น้องบาส',
+        speakerRole: 'หัวหน้าแก๊งตะกร้อ · ลานเด็กเล่นหมู่บ้าน',
+        text: '“เฮ้ยพี่เชฟ! พวกผมกำลังเตะตะกร้อวงกันมันส์เลย พี่กล้าลงมาดวลเตะโต้กับพวกผมสักห้าลูกไหมล่ะ!”',
+        audioUrl: './audio/npc/kid_bas_greet.mp3',
+        emotion: 'excited',
+        npcKey: 'kid_bas',
+        friendshipHearts: hearts,
+        favoriteDish: 'luk_chin',
+        choices: [
+          { label: 'ลงสนามดวลเตะตะกร้อเลย!', action: 'dlg-takraw', tone: 'primary' },
+          ...(hasFood ? [{ label: 'แบ่งของอร่อยให้น้องบาส (+2 มิตรภาพ)', action: 'dlg-gift', id: 'kid_bas', tone: 'success' as const }] : []),
+        ],
+      };
+    } else if (npcKey === 'chef_keng') {
+      this.activeDialogue = {
+        speakerId: 'chef_keng',
+        speakerName: 'เชฟเก่ง',
+        speakerRole: 'แชมป์ส้มตำประจำอำเภอ · คู่แข่งสายเดือด',
+        text: '“หึ! ได้ยินว่าร้านครัวอีสานกำลังดังเหรอ มาดวลตำส้มตำกับแชมป์อำเภออย่างฉันหน่อยไหม ดูซิใครจะมือไวกว่ากัน!”',
+        audioUrl: './audio/npc/chef_keng_intro.mp3',
+        emotion: 'smug',
+        npcKey: 'chef_keng',
+        friendshipHearts: hearts,
+        choices: [
+          { label: 'รับคำท้า! เริ่มศึกดวลทันที!', action: 'dlg-start-duel', tone: 'primary' },
+        ],
+      };
+    } else if (npcKey === 'vip_vlogger') {
+      this.activeDialogue = {
+        speakerId: 'vip_vlogger',
+        speakerName: 'พี่เอก พากินแซ่บ',
+        speakerRole: 'ยูทูบเบอร์สายกิน 2 ล้านซับ · แขก VIP',
+        text: '“สวัสดีครับทุกคน! วันนี้พี่เอกพากินแซ่บพามาบุกร้านครัวอีสานในตำนาน เดี๋ยวเรามาชิมกันสดๆ เลยว่าจะเด็ดสมคำร่ำลือแค่ไหน!”',
+        audioUrl: './audio/npc/vip_vlogger_greet.mp3',
+        emotion: 'excited',
+        npcKey: 'vip_vlogger',
+        friendshipHearts: Math.max(2, hearts),
+        choices: [
+          { label: 'จัดเต็มเมนูเด็ดให้พี่เอกเลย!', action: 'close-dialogue', tone: 'success' },
+        ],
+      };
+    }
+    this.saveState();
+    this.emit();
+  }
+
+  giftDishToVillager(npcKey: string): void {
+    this.sound.unlock();
+    if (this.carried.length === 0) {
+      this.showToast('ยังไม่มีอาหารบนถาดสำหรับฝากชาวบ้าน', 'terracotta');
+      this.sound.playError();
+      return;
+    }
+    const item = this.carried.pop()!;
+    this.syncChefTrayVisual();
+    const cur = this.friendships[npcKey] ?? 1;
+    const next = Math.min(5, cur + 2);
+    this.friendships[npcKey] = next;
+    this.family.warmth = Math.min(100, this.family.warmth + 12);
+    if (npcKey === 'dad' || npcKey === 'mom' || npcKey === 'kid') {
+      this.family.mealsShared += 1;
+      this.family.fatherRecovery = Math.min(100, this.family.fatherRecovery + 6);
+      this.family.homeBuffActive = true;
+    } else {
+      const tipGift = Math.round((RECIPES[item.dishId]?.price ?? 70) * 1.15);
+      this.cash += tipGift;
+      this.rating = Math.min(5.0, this.rating + 0.08);
+    }
+    this.sound.playServeSuccess();
+    this.world.spawnCoinBurst(this.world.chef.pos, 10);
+
+    const giftAudio: Record<string, string> = {
+      dad: './audio/npc/dad_home_gift.mp3',
+      mom: './audio/npc/mom_home_gift.mp3',
+      lung_pran: './audio/npc/lung_pran_gift.mp3',
+    };
+    const giftText: Record<string, string> = {
+      dad: '“โอ้โห หอมกลิ่นครกกลิ่นเตาถ่านเหมือนฝีมือพ่อเป๊ะเลยลูก! กินแล้วมีแรงขึ้นตั้งเยอะ”',
+      mom: '“ขอบใจมากนะลูก เอาของอร่อยจากร้านมาฝากแม่กับพ่อด้วย แบบนี้ครอบครัวเรามีกำลังใจสู้ต่อแน่นอน”',
+      lung_pran: '“โอ๊ย! เอากับข้าวร้อนๆ มาฝากถึงสะพานปลาเลยเหรอ! แซ่บคักหลาย เดี๋ยวลุงสอนสูตรปลาเผาเกลือเด็ดๆ ให้เลย!”',
+    };
+    if (this.activeDialogue) {
+      this.activeDialogue = {
+        ...this.activeDialogue,
+        text: giftText[npcKey] ?? `“ขอบใจมากนะเชฟ! ${RECIPES[item.dishId].shortTh} อร่อยสุดยอดจริงๆ! (มิตรภาพเพิ่มเป็น ${next}/5 ดวง)”`,
+        audioUrl: giftAudio[npcKey] ?? '',
+        emotion: 'excited',
+        friendshipHearts: next,
+        choices: [{ label: 'ยินดีเลยครับ!', action: 'close-dialogue', tone: 'success' }],
+      };
+    }
+    if (next >= 3 && cur < 3) {
+      this.freshnessBonus = Math.min(1.0, this.freshnessBonus + 0.05);
+      this.showToast(`สนิทกับชาวบ้านถึงระดับ 3 ดวง! ได้รับเคล็ดลับวัตถุดิบ (+5% ราคาอาหาร) และความอบอุ่น!`, 'green');
+    } else {
+      this.showToast(`มอบ "${RECIPES[item.dishId].shortTh}" เรียบร้อย! (มิตรภาพ ${next}/5 ดวง)`, 'green');
+    }
+    this.saveState();
+    this.emit();
+  }
+
   petNearestVillageDog(): void {
     this.sound.unlock();
-    const dog = this.world.village.petNearestDog(this.world.chef.pos, 3.0);
+    const dog = this.world.village.petNearestDog(this.world.chef.pos, 3.2);
     if (!dog) return;
+    this.dogPetsCount += 1;
     this.family.warmth = Math.min(100, this.family.warmth + 4);
     this.sound.playServeSuccess();
-    this.spawnPop(dog.root.position.clone().add(new THREE.Vector3(0, 0.9, 0)), `${dog.name} ดีใจกระดิกหาง!`, false);
-    this.showToast(`ลูบหัว "${dog.name}" น้องหมากระดิกหางดีใจใหญ่เลย (+4 ความอบอุ่น)`, 'green');
+    if (!this.companionDogActive && this.dogPetsCount >= 3) {
+      this.companionDogActive = true;
+      this.world.companionDogActive = true;
+      this.spawnPop(dog.root.position.clone().add(new THREE.Vector3(0, 1.0, 0)), 'เจ้าทองขอเป็นคู่หู!', false);
+      this.showToast('เจ้าทองสนิทกับคุณแล้ว! ตอนนี้เจ้าทองจะวิ่งตามคุณทั่วหมู่บ้านและช่วยเรียกลูกค้าที่ร้าน!', 'green');
+    } else {
+      const rem = Math.max(0, 3 - this.dogPetsCount);
+      this.spawnPop(dog.root.position.clone().add(new THREE.Vector3(0, 0.9, 0)), `${dog.name} ดีใจกระดิกหาง!`, false);
+      this.showToast(
+        this.companionDogActive
+          ? `ลูบหัว "${dog.name}" น้องหมาคู่หูกระดิกหางดีใจ (+4 ความอบอุ่น)`
+          : `ลูบหัว "${dog.name}" (+4 ความอบอุ่น · ลูบอีก ${rem} ครั้งชวนเจ้าทองเป็นคู่หู!)`,
+        'green'
+      );
+    }
+    this.saveState();
     this.emit();
   }
 
@@ -2527,7 +2806,7 @@ export class GameEngine {
       served: false,
     };
     if (archetype === 'foodie') {
-      this.showToast(`นักชิมรีวิวร้านมานั่งโต๊ะ ${table.index + 1}! เสิร์ฟดีๆ จะได้กระแสไวรัล!`, 'gold');
+      this.showToast(`พี่เอก พากินแซ่บ (VIP) มานั่งโต๊ะ ${table.index + 1}! เสิร์ฟให้ไวเพื่อปลุกกระแสไวรัล!`, 'gold');
     }
     this.emit();
   }
@@ -3419,6 +3698,8 @@ export class GameEngine {
       playerMapPos: [this.world.chef.pos.x, this.world.chef.pos.z, this.world.chef.facing],
       bikeMapPos: [this.world.motorbike.pos.x, this.world.motorbike.pos.z],
       championWins: this.championWins,
+      companionDogActive: this.companionDogActive,
+      friendships: { ...this.friendships },
       duel: { ...this.duel },
       delivery: this.delivery ? { ...this.delivery } : null,
       deliveriesDone: this.deliveriesDone,

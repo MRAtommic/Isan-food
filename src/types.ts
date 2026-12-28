@@ -347,11 +347,26 @@ export const TOWN_QUESTS: TownQuestDef[] = [
   },
 ];
 
+export type PortraitEmotion = 'warm' | 'happy' | 'excited' | 'smug' | 'worried' | 'spicy';
+
+export interface DialogueChoice {
+  label: string;
+  action: string;
+  id?: string;
+  tone?: 'primary' | 'success' | 'secondary';
+}
+
 export interface ActiveDialogue {
   speakerId: StorySpeakerId;
   speakerName: string;
   speakerRole: string;
   text: string;
+  audioUrl?: string;
+  emotion?: PortraitEmotion;
+  npcKey?: string;
+  friendshipHearts?: number;
+  favoriteDish?: DishId;
+  choices?: DialogueChoice[];
   questId?: string;
   canDeliver?: boolean;
   isCompleted?: boolean;
@@ -549,6 +564,8 @@ export interface GameSnapshot {
   playerMapPos: [number, number, number]; // [x, z, facing]
   bikeMapPos: [number, number]; // [x, z]
   championWins: number;
+  companionDogActive: boolean;
+  friendships: Record<string, number>;
   duel: RivalDuelState;
   delivery: DeliveryMission | null;
   deliveriesDone: number;
@@ -698,7 +715,20 @@ export const RECIPE_LEARN_BOOK: RecipeLearnDef[] = [
   },
 ];
 
-export type StorySpeakerId = 'dad' | 'mom' | 'kid' | 'protagonist' | 'pa_kham' | 'bang_khom' | 'hia_tong';
+export type StorySpeakerId =
+  | 'dad'
+  | 'mom'
+  | 'kid'
+  | 'protagonist'
+  | 'pa_kham'
+  | 'bang_khom'
+  | 'hia_tong'
+  | 'lung_pran'
+  | 'ta_in'
+  | 'yai_sri'
+  | 'kid_bas'
+  | 'chef_keng'
+  | 'vip_vlogger';
 
 export interface StorySceneDef {
   chapter: string;

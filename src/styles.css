@@ -2703,3 +2703,39 @@ body {
   animation: feverPulse 0.9s infinite;
   z-index: 5;
 }
+
+/* ---------- Voiced Villager Friendship Meter & Dialogue Choices ---------- */
+.friendship-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: rgba(247, 232, 206, 0.85);
+}
+
+.heart-pips {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.heart-pip {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 212, 130, 0.45);
+}
+
+.heart-pip.filled {
+  background: #f5b947;
+  box-shadow: 0 0 6px rgba(245, 185, 71, 0.8);
+}
+
+.dialogue-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}

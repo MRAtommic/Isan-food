@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { StorySpeakerId } from '../types';
+import { PortraitEmotion, StorySpeakerId } from '../types';
 
 interface SpeakerAppearance {
   skinColor: string;
@@ -82,6 +82,65 @@ const SPEAKER_PROFILES: Record<StorySpeakerId, SpeakerAppearance> = {
     faceScale: [1.0, 1.02, 1.0],
     backdropGlow: '#4d92cc',
   },
+  lung_pran: {
+    skinColor: '#c48f68',
+    shirtColor: '#4d6b56',
+    hairColor: '#3a332e',
+    hair: 'ngob',
+    hatColor: '#b8945a',
+    mustache: true,
+    scarf: true,
+    faceScale: [1.04, 0.98, 1.02],
+    backdropGlow: '#5ca87a',
+  },
+  ta_in: {
+    skinColor: '#c79570',
+    shirtColor: '#e0d4be',
+    hairColor: '#96918c',
+    hair: 'short',
+    glasses: true,
+    mustache: true,
+    scarf: true,
+    faceScale: [1.05, 0.96, 1.02],
+    backdropGlow: '#d9a452',
+  },
+  yai_sri: {
+    skinColor: '#cf9f7a',
+    shirtColor: '#875266',
+    hairColor: '#8a8580',
+    hair: 'bun',
+    scarf: true,
+    faceScale: [0.96, 0.98, 0.97],
+    backdropGlow: '#c97b96',
+  },
+  kid_bas: {
+    skinColor: '#cf9e76',
+    shirtColor: '#569e54',
+    hairColor: '#1b1614',
+    hair: 'cap',
+    hatColor: '#c93e2e',
+    faceScale: [1.04, 0.90, 1.02],
+    backdropGlow: '#6cc468',
+  },
+  chef_keng: {
+    skinColor: '#d4a37c',
+    shirtColor: '#1e1d20',
+    hairColor: '#1a1614',
+    hair: 'bandana',
+    mustache: true,
+    faceScale: [1.04, 1.01, 1.02],
+    backdropGlow: '#e04232',
+  },
+  vip_vlogger: {
+    skinColor: '#e2b894',
+    shirtColor: '#e09a2b',
+    hairColor: '#1f1814',
+    hair: 'cap',
+    hatColor: '#24272c',
+    glasses: true,
+    faceScale: [0.98, 1.02, 0.99],
+    backdropGlow: '#ffd052',
+  },
 };
 
 interface FaceRigRefs {
@@ -117,6 +176,8 @@ export class StoryPortrait3D {
   private loadingPromise: Promise<void> | null = null;
   private activeSpeaker: StorySpeakerId | null = null;
   private activeAudioUrl: string | null = null;
+  private emotion: PortraitEmotion = 'warm';
+  private baseBodyY = 0;
   private refs: FaceRigRefs | null = null;
 
   private audioEl: HTMLAudioElement | null = null;
@@ -188,9 +249,11 @@ export class StoryPortrait3D {
     host: HTMLElement,
     speaker: StorySpeakerId,
     audioUrl: string,
-    muted: boolean
+    muted: boolean,
+    emotion: PortraitEmotion = 'warm'
   ): Promise<void> {
     this.isMuted = muted;
+    this.emotion = emotion;
     if (this.renderer.domElement.parentElement !== host) {
       host.innerHTML = '';
       host.appendChild(this.renderer.domElement);
@@ -201,6 +264,18 @@ export class StoryPortrait3D {
     if (this.activeSpeaker !== speaker || !this.refs) {
       this.activeSpeaker = speaker;
       this.buildBust(speaker);
+    }
+
+    // Tint rim light gently for spicy/excited emotions
+    if (this.emotion === 'spicy') {
+      this.rimLight.color.set('#ff5028');
+      this.rimLight.intensity = 4.5;
+    } else if (this.emotion === 'excited') {
+      this.rimLight.color.set('#ffd25a');
+      this.rimLight.intensity = 4.2;
+    } else {
+      this.rimLight.color.set(SPEAKER_PROFILES[speaker]?.backdropGlow ?? '#d48b48');
+      this.rimLight.intensity = 3.4;
     }
 
     if (audioUrl) {
@@ -378,6 +453,7 @@ export class StoryPortrait3D {
     this.scene.add(root);
 
     const body = (clone.getObjectByName('CharBody') as THREE.Group) ?? clone;
+    this.baseBodyY = body.position.y;
     const lowerLipPivot = clone.getObjectByName('LowerLipPivot') ?? null;
     const upperLip = clone.getObjectByName('UpperLip') ?? null;
     const mouthCavity = clone.getObjectByName('MouthCavityPivot') ?? null;
@@ -471,18 +547,32 @@ export class StoryPortrait3D {
       this.refs.mouthTeeth.scale.set(1.0, 0.25 + open * 0.85, 1.0);
     }
 
-    // 3. Natural expressive head nods, tilt & eyebrow lift while talking
-    const talkPower = this.isPlayingAudio ? 1.0 : 0.22;
+    // 3. Natural expressive head nods, tilt, breathing & 6-emotion eyebrow acting!
+    const talkPower = this.isPlayingAudio || this.synthTalkTimer > 0 ? 1.0 : 0.25;
+    const emo = this.emotion;
+    const speedMult = emo === 'excited' || emo === 'spicy' ? 1.55 : emo === 'worried' ? 0.65 : 1.0;
+
+    // Gentle living shoulder breathing
+    this.refs.body.position.y = this.baseBodyY + Math.sin(this.elapsed * 2.3) * 0.006 + open * 0.008;
+
     if (this.refs.head) {
-      const nod = Math.sin(this.elapsed * 3.1) * 0.028 * talkPower + open * 0.045;
-      const tilt = Math.sin(this.elapsed * 1.7) * 0.036 * talkPower;
-      const turn = Math.sin(this.elapsed * 1.25) * 0.055;
+      const baseNod = emo === 'worried' ? 0.07 : emo === 'smug' ? -0.04 : 0;
+      const baseTilt = emo === 'smug' ? -0.09 : emo === 'happy' ? 0.04 : 0;
+      const nod = baseNod + Math.sin(this.elapsed * 3.2 * speedMult) * 0.032 * talkPower + open * 0.052;
+      const tilt = baseTilt + Math.sin(this.elapsed * 1.8 * speedMult) * 0.042 * talkPower;
+      const turn = Math.sin(this.elapsed * 1.15) * 0.075;
       this.refs.head.rotation.set(nod, turn, tilt);
     }
     if (this.refs.eyebrowL && this.refs.eyebrowR) {
-      const lift = open * 0.0042 + (this.activeSpeaker === 'kid' ? 0.0025 : 0);
-      this.refs.eyebrowL.position.y = this.refs.eyebrowLOrigY + lift;
-      this.refs.eyebrowR.position.y = this.refs.eyebrowROrigY + lift;
+      const baseLift =
+        emo === 'excited' ? 0.0065 : emo === 'happy' ? 0.0038 : emo === 'spicy' ? 0.005 : emo === 'worried' ? -0.002 : 0.001;
+      const liftL = open * 0.0045 + baseLift + (emo === 'smug' ? 0.006 : 0);
+      const liftR = open * 0.0045 + baseLift + (emo === 'smug' ? -0.002 : 0);
+      this.refs.eyebrowL.position.y = this.refs.eyebrowLOrigY + liftL;
+      this.refs.eyebrowR.position.y = this.refs.eyebrowROrigY + liftR;
+      const browRot = emo === 'worried' ? 0.22 : emo === 'spicy' ? -0.22 : emo === 'smug' ? -0.12 : 0.04;
+      this.refs.eyebrowL.rotation.z = browRot;
+      this.refs.eyebrowR.rotation.z = -browRot;
     }
 
     // 4. Natural periodic eye blinks

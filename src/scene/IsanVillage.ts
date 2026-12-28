@@ -829,7 +829,7 @@ export class IsanVillage {
     return null;
   }
 
-  update(dt: number, elapsed: number, duskRatio: number): void {
+  update(dt: number, elapsed: number, duskRatio: number, companionTarget?: THREE.Vector3 | null): void {
     // 1. Lake water shader & swaying reeds
     if (this.waterMat.uniforms.uTime) this.waterMat.uniforms.uTime.value = elapsed;
     if (this.reedsShader) this.reedsShader.uniforms.uTime.value = elapsed;
@@ -893,13 +893,42 @@ export class IsanVillage {
       e.rightArm.rotation.x = -0.25 + Math.sin(elapsed * 3.0 + i * 2) * 0.16;
     }
 
-    // 7. Patrol Thai Village Dogs with leg gait & happy tail wagging!
-    for (const d of this.dogs) {
+    // 7. Patrol Thai Village Dogs (and Companion Dog "เจ้าทอง" follows player faithfully when befriended!)
+    for (let di = 0; di < this.dogs.length; di++) {
+      const d = this.dogs[di];
       d.phase += dt * (d.happyTimer > 0 ? 16 : 8);
       if (d.happyTimer > 0) {
         d.happyTimer = Math.max(0, d.happyTimer - dt);
         d.tail.rotation.y = Math.sin(d.phase * 1.5) * 0.72;
         d.root.position.y = 0.04 + Math.abs(Math.sin(d.phase * 0.7)) * 0.12;
+        continue;
+      }
+      if (di === 0 && companionTarget) {
+        // Companion dog เจ้าทอง trots happily right beside the player or Saleng motorbike!
+        const dx = companionTarget.x - 1.35 - d.root.position.x;
+        const dz = companionTarget.z + 0.75 - d.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.65) {
+          const followSpd = dist > 5.0 ? 8.5 : dist > 2.2 ? 4.8 : 2.6;
+          const step = Math.min(dist - 0.55, followSpd * dt);
+          d.root.position.x += (dx / dist) * step;
+          d.root.position.z += (dz / dist) * step;
+          d.root.position.y = Math.max(0.04, companionTarget.y) + Math.abs(Math.sin(d.phase * 1.4)) * 0.03;
+          const targetYaw = Math.atan2(dx, dz);
+          let diff = targetYaw - d.root.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          d.root.rotation.y += diff * Math.min(1, dt * 8);
+          const swing = Math.sin(d.phase * 1.4) * 0.65;
+          d.legs[0].rotation.x = swing;
+          d.legs[1].rotation.x = -swing;
+          d.legs[2].rotation.x = -swing;
+          d.legs[3].rotation.x = swing;
+        } else {
+          for (const leg of d.legs) leg.rotation.x *= 0.85;
+        }
+        d.tail.rotation.y = Math.sin(d.phase * 1.5) * 0.58;
+        d.head.rotation.y = Math.sin(elapsed * 1.8) * 0.22;
         continue;
       }
       const target = d.waypoints[d.wpIndex];

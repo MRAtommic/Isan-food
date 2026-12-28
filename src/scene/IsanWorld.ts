@@ -196,6 +196,7 @@ export class IsanWorld {
   readonly village: IsanVillage;
   readonly motorbike: PlayerMotorbike;
   private homeDuskRatio = 0;
+  companionDogActive = false;
   private fanHeadGroup: THREE.Object3D | null = null;
   private fanBladesObj: THREE.Object3D | null = null;
   private signageGlowMat: THREE.MeshStandardMaterial | null = null;
@@ -3419,7 +3420,7 @@ export class IsanWorld {
     }
     this.town.update(dt);
     this.familyHome.update(dt, this.elapsed, this.homeDuskRatio);
-    this.village.update(dt, this.elapsed, this.homeDuskRatio);
+    this.village.update(dt, this.elapsed, this.homeDuskRatio, this.companionDogActive ? this.chef.pos : null);
 
     if (this.graphicsQuality === 'low') {
       this.renderer.render(this.scene, this.camera);

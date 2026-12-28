@@ -358,8 +358,11 @@ export class GameUI {
       snap.activeObjective.titleTh,
       snap.completedQuests.join(','),
       snap.activeDialogue?.speakerId ?? '',
+      snap.activeDialogue?.audioUrl ?? '',
+      snap.activeDialogue?.text ?? '',
       snap.activeDialogue?.canDeliver ?? false,
       snap.activeDialogue?.isCompleted ?? false,
+      snap.companionDogActive,
       snap.timeOfDay > 0.62 ? 2 : snap.timeOfDay > 0.35 ? 1 : 0,
       snap.rating.toFixed(1),
       drawerOpen
@@ -1106,6 +1109,20 @@ export class GameUI {
               <div class="drawer-item">
                 <div class="drawer-item-top">
                   <div style="flex:1">
+                    <div class="drawer-item-name">พูดคุยกับครอบครัว (มีเสียงพากย์ & ใบหน้า 3D!)</div>
+                    <div class="drawer-item-desc">แวะทักทายพ่อ แม่คำ และน้องต้นข้าวเพื่อเพิ่มความอบอุ่นครอบครัว</div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+                  <button class="btn-primary btn-compact" data-action="dlg-talk" data-id="dad">คุยกับพ่อสมบูรณ์</button>
+                  <button class="btn-secondary btn-compact" data-action="dlg-talk" data-id="mom">คุยกับแม่คำ</button>
+                  <button class="btn-secondary btn-compact" data-action="dlg-talk" data-id="kid">คุยกับน้องต้นข้าว</button>
+                </div>
+              </div>
+
+              <div class="drawer-item">
+                <div class="drawer-item-top">
+                  <div style="flex:1">
                     <div class="drawer-item-name">ตกแต่ง & อัพเกรดบ้านสวน (เห็นผล 3D จริงในบ้าน!)</div>
                     <div class="drawer-item-desc">ซื้อของเข้าบ้านให้พ่อแม่น้องอยู่สบาย เพิ่มฟื้นตัวและความอบอุ่นถาวร</div>
                   </div>
@@ -1542,9 +1559,27 @@ export class GameUI {
       `);
     }
 
-    // Interactive 3D Talking NPC Dialogue Modal (Market Vendors & Quests!)
+    // Interactive 3D Talking NPC & Family Dialogue Modal (Real Thai MP3 Voice + Lip-Sync + 6 Emotions + Choices!)
     if (snap.activeDialogue) {
       const d = snap.activeDialogue;
+      const hearts = d.friendshipHearts ?? 0;
+      const heartPips = Array.from({ length: 5 }, (_, i) =>
+        `<span class="heart-pip ${i < hearts ? 'filled' : ''}"></span>`
+      ).join('');
+      const choiceBtns =
+        d.choices && d.choices.length > 0
+          ? d.choices
+              .map(
+                (ch) =>
+                  `<button class="btn-${ch.tone ?? 'secondary'} btn-compact" data-action="${ch.action}" ${ch.id ? `data-id="${ch.id}"` : ''}>${ch.label}</button>`
+              )
+              .join('')
+          : `<button class="btn-secondary" data-action="close-dialogue">กลับไปทำอาหาร</button>
+             ${
+               d.canDeliver && d.questId
+                 ? `<button class="btn-success" data-action="deliver-quest" data-id="${d.questId}">ส่งอาหารรับรางวัล</button>`
+                 : ''
+             }`;
       parts.push(`
         <div class="story-backdrop">
           <div class="story-card story-card-rich">
@@ -1553,23 +1588,28 @@ export class GameUI {
               <div class="story-speaker-tag">
                 <div class="story-speaker-name">${d.speakerName}</div>
                 <div class="story-speaker-role">${d.speakerRole}</div>
+                ${
+                  hearts > 0
+                    ? `<div class="friendship-row"><span>มิตรภาพ</span><span class="heart-pips">${heartPips}</span><span>${hearts}/5</span></div>`
+                    : ''
+                }
               </div>
             </div>
             <div class="story-content-col">
               <div class="story-meta">
-                <span class="title-eyebrow" style="margin:0">ภารกิจย่านตลาดสด</span>
-                <button class="story-skip" data-action="close-dialogue">ปิด</button>
+                <span class="title-eyebrow" style="margin:0">${d.questId ? 'ภารกิจย่านตลาดสด' : 'บทสนทนาชาวบ้าน & ครอบครัว'}</span>
+                <div style="display:flex;gap:8px;align-items:center">
+                  ${
+                    d.audioUrl
+                      ? `<button class="story-skip" data-action="replay-voice" title="ฟังเสียงพากย์ซ้ำ">${iconSvg('volume', 13)} ฟังซ้ำ</button>`
+                      : ''
+                  }
+                  <button class="story-skip" data-action="close-dialogue">ปิด</button>
+                </div>
               </div>
               <h2 class="story-title">${d.speakerName}</h2>
               <p class="story-body">${d.text}</p>
-              <div class="story-foot">
-                <button class="btn-secondary" data-action="close-dialogue">กลับไปทำอาหาร</button>
-                ${
-                  d.canDeliver && d.questId
-                    ? `<button class="btn-success" data-action="deliver-quest" data-id="${d.questId}">ส่งอาหารรับรางวัล</button>`
-                    : ''
-                }
-              </div>
+              <div class="story-foot dialogue-choices">${choiceBtns}</div>
             </div>
           </div>
         </div>
@@ -1690,7 +1730,13 @@ export class GameUI {
     } else if (snap.activeDialogue) {
       const host = document.getElementById('npc-portrait-host');
       if (host) {
-        void this.storyPortrait.attachAndPlay(host, snap.activeDialogue.speakerId, '', snap.muted);
+        void this.storyPortrait.attachAndPlay(
+          host,
+          snap.activeDialogue.speakerId,
+          snap.activeDialogue.audioUrl ?? '',
+          snap.muted,
+          snap.activeDialogue.emotion ?? 'warm'
+        );
       }
     }
     this.bindButtons();
@@ -1748,7 +1794,50 @@ export class GameUI {
             this.engine.sellFromSaleng();
             break;
           case 'start-duel':
+            this.engine.talkToVillager('chef_keng');
+            break;
+          case 'dlg-start-duel':
+            this.storyPortrait.stop();
+            this.engine.closeDialogue();
             this.engine.startRivalDuel();
+            break;
+          case 'dlg-talk':
+            this.storyPortrait.stop();
+            this.engine.talkToVillager(id as any);
+            break;
+          case 'dlg-gift':
+            this.storyPortrait.stop();
+            this.engine.giftDishToVillager(id);
+            break;
+          case 'dlg-massage':
+            this.storyPortrait.stop();
+            this.engine.closeDialogue();
+            this.engine.startMassageMiniGame();
+            break;
+          case 'dlg-fishing':
+            this.storyPortrait.stop();
+            this.engine.closeDialogue();
+            this.engine.startFishingMiniGame();
+            break;
+          case 'dlg-takraw':
+            this.storyPortrait.stop();
+            this.engine.closeDialogue();
+            this.engine.startTakrawMiniGame();
+            break;
+          case 'dlg-bell':
+            this.storyPortrait.stop();
+            this.engine.closeDialogue();
+            this.engine.ringTempleBell();
+            break;
+          case 'dlg-fireworks':
+            this.storyPortrait.stop();
+            this.engine.closeDialogue();
+            this.engine.launchVillageFireworks();
+            break;
+          case 'dlg-open-home':
+            this.storyPortrait.stop();
+            this.engine.closeDialogue();
+            this.engine.setDrawer('home');
             break;
           case 'hit-duel':
             this.engine.hitDuelPound();
