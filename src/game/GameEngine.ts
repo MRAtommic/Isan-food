@@ -19,6 +19,7 @@ import {
 } from '../scene/IsanWorld';
 import { resolveWorldCollisions, VENUE_NAMES, VENUE_POSITIONS } from '../scene/TownDistrict';
 import { HOME_FLOOR_Y, HOME_INTERACT_POS } from '../scene/FamilyHome';
+import { VILLAGE_SPOTS } from '../scene/IsanVillage';
 import {
   ACHIEVEMENTS,
   ActiveDialogue,
@@ -1006,8 +1007,12 @@ export class GameEngine {
       this.interactHoldShelf();
     } else if (this.nearStation === 'trash') {
       this.discardUnwantedOrLast();
-    } else if (this.nearStation === 'pond') {
+    } else if (this.nearStation === 'pond' || this.nearStation === 'village_lake') {
       this.startFishingMiniGame();
+    } else if (this.nearStation === 'dog') {
+      this.petNearestVillageDog();
+    } else if (this.nearStation === 'temple_bell') {
+      this.ringTempleBell();
     } else if (this.nearStation === 'home') {
       this.setDrawer('home');
     } else if (this.nearStation === 'table' && this.nearTableIndex >= 0) {
@@ -1193,6 +1198,44 @@ export class GameEngine {
 
   closeMiniGame(): void {
     this.miniGame.kind = 'none';
+    this.emit();
+  }
+
+  petNearestVillageDog(): void {
+    this.sound.unlock();
+    const dog = this.world.village.petNearestDog(this.world.chef.pos, 3.0);
+    if (!dog) return;
+    this.family.warmth = Math.min(100, this.family.warmth + 4);
+    this.sound.playServeSuccess();
+    this.spawnPop(dog.root.position.clone().add(new THREE.Vector3(0, 0.9, 0)), `${dog.name} ดีใจกระดิกหาง!`, false);
+    this.showToast(`ลูบหัว "${dog.name}" น้องหมากระดิกหางดีใจใหญ่เลย (+4 ความอบอุ่น)`, 'green');
+    this.emit();
+  }
+
+  ringTempleBell(): void {
+    this.sound.unlock();
+    this.rating = Math.min(5.0, this.rating + 0.05);
+    this.family.warmth = Math.min(100, this.family.warmth + 5);
+    this.sound.playUpgrade();
+    this.spawnPop(new THREE.Vector3(-27.8, 2.3, 0.4), 'เหง่งหง่าง... ขอพรค้าขายร่ำรวย', false);
+    this.showToast('ตีระฆังขอพรประจำหมู่บ้าน ขอให้พ่อหายไวๆ และร้านครัวอีสานขายดี!', 'gold');
+    this.emit();
+  }
+
+  visitVillage(): void {
+    this.sound.unlock();
+    if (this.phase !== 'playing') return;
+    this.clearAllInputs();
+    this.cameraMode = 'overview';
+    this.activeDrawer = 'none';
+    this.world.chef.pos.set(14.5, 0.06, 3.6);
+    this.world.chef.root.position.copy(this.world.chef.pos);
+    this.world.chef.target = null;
+    this.viewYaw = Math.PI;
+    if (this.viewPerspective === 'iso') this.viewPerspective = 'tp';
+    this.inHome = false;
+    this.sound.playPlate();
+    this.showToast('มาถึงหมู่บ้านหนองบัวอีสาน — เดินดูเด็กเล่นตะกร้อ ลูบหัวน้องหมา หรือไปตกปลาที่บึงได้เลย!', 'green');
     this.emit();
   }
 
@@ -2296,6 +2339,19 @@ export class GameEngine {
       return;
     }
 
+    // Check Village clickable areas (Village Fishing Lake & Temple Bell)
+    const vAct = this.world.village.pickVillageAction(this.raycaster);
+    if (vAct) {
+      if (vAct === 'village_fish') {
+        this.world.chef.target = VILLAGE_SPOTS.fishingPier.clone();
+        this.pendingAction = () => this.startFishingMiniGame();
+      } else if (vAct === 'temple_bell') {
+        this.world.chef.target = VILLAGE_SPOTS.templePavilion.clone();
+        this.pendingAction = () => this.ringTempleBell();
+      }
+      return;
+    }
+
     // Check dining table click
     const tableGroups = this.world.tableVisuals.filter((t) => t.unlocked).map((t) => t.group);
     const tHits = this.raycaster.intersectObjects(tableGroups, true);
@@ -2333,8 +2389,8 @@ export class GameEngine {
     const floorHit = this.raycaster.intersectObjects([this.world.floorMesh, this.world.town.walkPlane, this.world.familyHome.floorMesh], false)[0];
     if (floorHit) {
       this.pendingAction = null;
-      const clampedX = THREE.MathUtils.clamp(floorHit.point.x, -23.0, 23.0);
-      const clampedZ = THREE.MathUtils.clamp(floorHit.point.z, -4.35, 33.2);
+      const clampedX = THREE.MathUtils.clamp(floorHit.point.x, -41.0, 41.0);
+      const clampedZ = THREE.MathUtils.clamp(floorHit.point.z, -11.5, 33.2);
       const safe = resolveWorldCollisions(clampedX, clampedZ, this.unlockedTableCount());
       this.world.chef.target = new THREE.Vector3(safe.x, this.world.groundYAt(safe.x, safe.z), safe.z);
     }
@@ -2652,6 +2708,21 @@ export class GameEngine {
       this.nearTableIndex = -1;
       return;
     }
+    if (p.distanceTo(VILLAGE_SPOTS.fishingPier) < 2.9) {
+      this.nearStation = 'village_lake';
+      this.nearTableIndex = -1;
+      return;
+    }
+    if (p.distanceTo(new THREE.Vector3(-27.8, 0.06, 0.4)) < 2.4) {
+      this.nearStation = 'temple_bell';
+      this.nearTableIndex = -1;
+      return;
+    }
+    if (this.world.village.nearestDogName(p, 2.3)) {
+      this.nearStation = 'dog';
+      this.nearTableIndex = -1;
+      return;
+    }
     if (this.inHome) {
       this.nearStation = 'home';
       this.nearTableIndex = -1;
@@ -2958,6 +3029,14 @@ export class GameEngine {
         stations.push(['st_mom', new THREE.Vector3(-14.65, HOME_FLOOR_Y + 1.80, -3.12), 'แม่คำ']);
         stations.push(['st_sib', new THREE.Vector3(-19.05, HOME_FLOOR_Y + 1.62, 0.92), 'น้องต้นข้าว']);
       }
+      // East & West Village landmark labels when exploring village
+      if (this.world.chef.pos.x > 6.0) {
+        stations.push(['st_vplay', new THREE.Vector3(17.5, 1.85, 0.5), 'ลานเด็กเล่น & สนามตะกร้อ']);
+        stations.push(['st_vlake', new THREE.Vector3(29.0, 1.55, -1.2), 'บึงตกปลาหมู่บ้าน (กด E ตกปลา)']);
+      }
+      if (this.world.chef.pos.x < -18.0) {
+        stations.push(['st_vbell', new THREE.Vector3(-27.8, 2.55, 0.4), 'หอระฆังขอพร (กด E ตีระฆัง)']);
+      }
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
       const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
       for (const [key, pos, label] of stations) {
@@ -3076,8 +3155,8 @@ export class GameEngine {
             .addScaledVector(camRight, rightInput);
           if (move.lengthSq() > 0) move.normalize();
 
-          const rawX = THREE.MathUtils.clamp(this.world.chef.pos.x + move.x * speed * dt, -23.0, 23.0);
-          const rawZ = THREE.MathUtils.clamp(this.world.chef.pos.z + move.z * speed * dt, -4.35, 33.2);
+          const rawX = THREE.MathUtils.clamp(this.world.chef.pos.x + move.x * speed * dt, -41.0, 41.0);
+          const rawZ = THREE.MathUtils.clamp(this.world.chef.pos.z + move.z * speed * dt, -11.5, 33.2);
           const resolved = resolveWorldCollisions(rawX, rawZ, this.unlockedTableCount());
           this.world.chef.pos.x = resolved.x;
           this.world.chef.pos.z = resolved.z;

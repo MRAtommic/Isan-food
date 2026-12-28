@@ -509,7 +509,7 @@ export interface GameSnapshot {
   prestigeLevel: number;
   claimedAchievements: string[];
   readyAchievements: string[];
-  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'garden' | 'hold' | 'trash' | 'laab' | 'tomsaep' | 'home' | 'pond';
+  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'garden' | 'hold' | 'trash' | 'laab' | 'tomsaep' | 'home' | 'pond' | 'dog' | 'village_lake' | 'temple_bell';
   inHome: boolean;
   family: FamilyState;
   miniGame: HomeMiniGameState;

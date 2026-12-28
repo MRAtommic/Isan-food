@@ -31,6 +31,7 @@ import {
 import { CameraMode, DishId, INGREDIENT_MAP, INGREDIENTS, IngredientId, ViewPerspective } from '../types';
 import { ROAD_Y, SIDEWALK_Y, TownDistrict } from './TownDistrict';
 import { FamilyHome, HOME_FLOOR_Y } from './FamilyHome';
+import { IsanVillage } from './IsanVillage';
 
 export const DECK_Y = 0.22;
 export const COUNTER_TOP_Y = DECK_Y + 0.86; // 1.08m
@@ -189,6 +190,7 @@ export class IsanWorld {
   private motherRig: CharacterRig | null = null;
   private siblingRig: CharacterRig | null = null;
   readonly familyHome: FamilyHome;
+  readonly village: IsanVillage;
   private homeDuskRatio = 0;
   private fanHeadGroup: THREE.Object3D | null = null;
   private fanBladesObj: THREE.Object3D | null = null;
@@ -304,6 +306,8 @@ export class IsanWorld {
     this.scene.add(this.town.group);
     this.familyHome = new FamilyHome(this.woodTex, this.bambooTex, this.clayTex);
     this.scene.add(this.familyHome.group);
+    this.village = new IsanVillage(this.woodTex, this.bambooTex, this.clayTex);
+    this.scene.add(this.village.group);
     this.scene.add(this.mortarContentsGroup);
     this.mortarContentsGroup.position.set(MORTAR_POS.x, MORTAR_POS.y + 0.16, MORTAR_POS.z);
     this.scene.add(this.lanternUpgradeGroup);
@@ -404,6 +408,7 @@ export class IsanWorld {
     this.town.setupVehicles(loaded['town_vehicles.glb']);
     this.town.setupLifeNPCs((s, a, h, c, o) => this.createCharacter(s, a, h, c, o));
     this.setupFamilyMembers();
+    this.village.setupVillagePeople((s, a, h, c, o) => this.createCharacter(s, a, h, c, o));
   }
 
   /** Exact vertical ground height for veranda, steps, sidewalks, asphalt road & shop interiors */
@@ -415,6 +420,8 @@ export class IsanWorld {
     // Family Home ("บ้านสวนครอบครัว") raised wooden deck, front porch & entry stairs
     if (x >= -21.15 && x <= -11.85 && z >= -4.55 && z <= 4.42) return HOME_FLOOR_Y;
     if (x >= -17.85 && x <= -15.15 && z > 4.42 && z <= 5.05) return (HOME_FLOOR_Y + SIDEWALK_Y) * 0.5;
+    // Village Fishing Pier wooden deck
+    if (x >= 27.6 && x <= 30.0 && z >= -2.1 && z <= 1.5) return 0.20;
     if (z >= 7.4 && z <= 14.4) return ROAD_Y;
     if (z > 4.8 && z < 7.4) return SIDEWALK_Y;
     // Supermarket, Electronics Showroom & Grand Market interior slabs sit +0.14m above plaza!
@@ -1513,8 +1520,7 @@ export class IsanWorld {
     const paddies: [number, number, number, number][] = [
       [-14.5, -12.5, 16, 12],
       [2.5, -13.5, 16, 12],
-      [19.5, -12.5, 15, 12],
-      [16.5, -1.0, 12, 9],
+      [19.5, -15.5, 15, 10],
     ];
     for (const [px, pz, pw, pd] of paddies) {
       // Animated GLSL ripple & Fresnel sky-reflecting paddy water sheet
@@ -3230,6 +3236,7 @@ export class IsanWorld {
     this.fireflies.rotation.y -= dt * 0.03;
     this.town.update(dt);
     this.familyHome.update(dt, this.elapsed, this.homeDuskRatio);
+    this.village.update(dt, this.elapsed, this.homeDuskRatio);
 
     if (this.graphicsQuality === 'low') {
       this.renderer.render(this.scene, this.camera);

@@ -792,6 +792,15 @@ export class GameUI {
         } else if (snap.nearStation === 'pond') {
           contextLabel = 'ตกปลาบ่อหน้าบ้าน';
           contextIcon = 'coin';
+        } else if (snap.nearStation === 'village_lake') {
+          contextLabel = 'ตกปลาบึงหมู่บ้าน';
+          contextIcon = 'coin';
+        } else if (snap.nearStation === 'dog') {
+          contextLabel = 'ลูบหัวน้องหมา';
+          contextIcon = 'staff';
+        } else if (snap.nearStation === 'temple_bell') {
+          contextLabel = 'ตีระฆังขอพร';
+          contextIcon = 'bell';
         } else if (snap.nearStation === 'home') {
           contextLabel = 'คุยกับพ่อ·แม่·น้อง';
           contextIcon = 'staff';
@@ -842,6 +851,7 @@ export class GameUI {
                   : ''
               }
               <button class="hud-btn ${snap.inHome ? 'is-active' : ''}" data-action="${snap.inHome ? 'return-shop' : 'go-home'}">${iconSvg('staff', 15)}<span>${snap.inHome ? 'กลับร้าน' : 'กลับบ้าน'}</span></button>
+              <button class="hud-btn" data-action="visit-village">${iconSvg('leaf', 15)}<span>หมู่บ้าน</span></button>
             </div>
           </div>
         `);
@@ -890,6 +900,7 @@ export class GameUI {
             <div class="menu-grid">
               <button class="menu-tile" data-action="cycle-view">${iconSvg('camera', 20)}<span>เปลี่ยนมุมมอง (${viewTag})</span></button>
               <button class="menu-tile" data-action="${snap.inHome ? 'return-shop' : 'go-home'}">${iconSvg('staff', 20)}<span>${snap.inHome ? 'กลับไปหน้าร้าน' : 'กลับบ้านหาพ่อแม่'}</span></button>
+              <button class="menu-tile" data-action="visit-village">${iconSvg('leaf', 20)}<span>เดินเที่ยวหมู่บ้าน</span></button>
               <button class="menu-tile" data-action="drawer-home">${iconSvg('quest', 20)}<span>ดูแลครอบครัว</span></button>
               <button class="menu-tile" data-action="toggle-fullscreen">${iconSvg(this.isFullscreen ? 'exit-fullscreen' : 'fullscreen', 20)}<span>${this.isFullscreen ? 'ออกเต็มจอ' : 'เล่นเต็มจอ'}</span></button>
               <button class="menu-tile" data-action="toggle-radio">${iconSvg('radio', 20)}<span>${snap.radioOn ? `${stInfo.nameTh}` : 'เปิดเพลงอีสาน'}</span></button>
@@ -1541,6 +1552,9 @@ export class GameUI {
             break;
           case 'go-home':
             this.engine.goHome();
+            break;
+          case 'visit-village':
+            this.engine.visitVillage();
             break;
           case 'return-shop':
             this.engine.returnToShop();

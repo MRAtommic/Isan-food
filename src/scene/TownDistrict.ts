@@ -8,6 +8,7 @@ import {
 import { ShopVenueId } from '../types';
 import { CharacterRig, CharacterStyleOptions, DECK_Y } from './IsanWorld';
 import { HOME_COLLIDERS } from './FamilyHome';
+import { VILLAGE_COLLIDERS } from './IsanVillage';
 
 export const SIDEWALK_Y = 0.06;
 export const ROAD_Y = 0.015;
@@ -90,6 +91,8 @@ export function resolveWorldCollisions(
     { minX: 16.8, maxX: 21.6, minZ: 22.68, maxZ: 24.12 },  // ร้านลูกชิ้น
     // --- Family Home ("บ้านสวนครอบครัว") walkable walls & interior furniture ---
     ...HOME_COLLIDERS,
+    // --- Expanded Isan Village (stilt homes, fishing lake, west pavilion) ---
+    ...VILLAGE_COLLIDERS,
   ];
   if (unlockedTableCount >= 3) boxes.push({ minX: -3.37, maxX: -1.93, minZ: 2.53, maxZ: 3.37 });
   if (unlockedTableCount >= 4) boxes.push({ minX: 1.93, maxX: 3.37, minZ: 2.53, maxZ: 3.37 });
@@ -187,12 +190,12 @@ export class TownDistrict {
     });
     const curbMat = new THREE.MeshStandardMaterial({ color: '#8f887d', roughness: 0.90 });
 
-    // Near sidewalk (in front of Krua Isan)
-    const nearSW = new THREE.Mesh(new THREE.BoxGeometry(64, SIDEWALK_Y, 2.9), swMatNear);
+    // Near sidewalk (in front of Krua Isan, Family Home & East/West Village!)
+    const nearSW = new THREE.Mesh(new THREE.BoxGeometry(92, SIDEWALK_Y, 2.9), swMatNear);
     nearSW.position.set(0, SIDEWALK_Y / 2, 5.95);
     nearSW.receiveShadow = true;
     this.group.add(nearSW);
-    const nearCurb = new THREE.Mesh(new THREE.BoxGeometry(64, 0.11, 0.18), curbMat);
+    const nearCurb = new THREE.Mesh(new THREE.BoxGeometry(92, 0.11, 0.18), curbMat);
     nearCurb.position.set(0, 0.055, 7.4);
     nearCurb.receiveShadow = true;
     this.group.add(nearCurb);
@@ -214,13 +217,13 @@ export class TownDistrict {
     farCurb.receiveShadow = true;
     this.group.add(farCurb);
 
-    // Huge walkable click plane spanning sidewalk + road + interiors of Supermarket & Grand Market!
+    // Huge walkable click plane spanning East/West Village + Family Home + sidewalk + road + Town!
     const walkPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(52, 30.8),
+      new THREE.PlaneGeometry(92, 52),
       new THREE.MeshBasicMaterial({ visible: false })
     );
     walkPlane.rotation.x = -Math.PI / 2;
-    walkPlane.position.set(0, 0.075, 19.6);
+    walkPlane.position.set(0, 0.075, 11.5);
     this.group.add(walkPlane);
     return walkPlane;
   }

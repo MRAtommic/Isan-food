@@ -48,11 +48,11 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
  * then rises organically with multi-octave fBm noise into lush Isan countryside hills!
  */
 export function terrainHeightAt(x: number, z: number): number {
-  // Keep entire playable town + restaurant + rice paddies flat & seamless
-  const dxRect = Math.max(0, Math.abs(x - 1.5) - 29.0);
-  const dzRect = Math.max(0, z < -20.5 ? -20.5 - z : z > 37.5 ? z - 37.5 : 0);
+  // Keep entire playable town + restaurant + Family Home + East/West Isan village flat & seamless
+  const dxRect = Math.max(0, Math.abs(x) - 46.5);
+  const dzRect = Math.max(0, z < -22.5 ? -22.5 - z : z > 39.5 ? z - 39.5 : 0);
   const distFromFlat = Math.hypot(dxRect, dzRect);
-  const mask = smoothstep(2.0, 22.0, distFromFlat);
+  const mask = smoothstep(2.0, 24.0, distFromFlat);
   if (mask <= 0.001) return 0.0;
 
   const n1 = fbm2D(x * 0.032 + 11.4, z * 0.032 - 5.2, 4);
