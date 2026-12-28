@@ -43,6 +43,7 @@ import {
   GrillSlotState,
   HomeMiniGameState,
   RivalDuelState,
+  SpiceLevel,
   INGREDIENT_MAP,
   INGREDIENTS,
   INITIAL_SHOP_ITEMS,
@@ -353,6 +354,9 @@ export class GameEngine {
         radioStation: this.radioStation,
         freshnessBonus: this.freshnessBonus,
         tipBonusExtra: this.tipBonusExtra,
+        family: this.family,
+        championWins: this.championWins,
+        deliveriesDone: this.deliveriesDone,
         unlockedDishes: this.unlockedDishes,
         upgrades: this.upgrades.map((u) => ({ id: u.id, level: u.level, cost: u.cost })),
         staff: this.staff.map((s) => ({ id: s.id, hired: s.hired })),
@@ -386,6 +390,16 @@ export class GameEngine {
       if (typeof data.radioStation === 'number') this.radioStation = data.radioStation % RADIO_STATIONS.length;
       if (typeof data.freshnessBonus === 'number') this.freshnessBonus = data.freshnessBonus;
       if (typeof data.tipBonusExtra === 'number') this.tipBonusExtra = data.tipBonusExtra;
+      if (data.family && typeof data.family === 'object') {
+        this.family = {
+          ...this.family,
+          ...data.family,
+          homeUpgrades: Array.isArray(data.family.homeUpgrades) ? data.family.homeUpgrades : [],
+        };
+        this.world.familyHome.applyHomeUpgrades(this.family.homeUpgrades);
+      }
+      if (typeof data.championWins === 'number') this.championWins = data.championWins;
+      if (typeof data.deliveriesDone === 'number') this.deliveriesDone = data.deliveriesDone;
       if (Array.isArray(data.unlockedDishes)) this.unlockedDishes = data.unlockedDishes;
       if (Array.isArray(data.upgrades)) {
         for (const su of data.upgrades) {
@@ -1267,11 +1281,58 @@ export class GameEngine {
   honkMotorbike(): void {
     this.sound.unlock();
     this.sound.playHorn();
-    const dog = this.world.village.petNearestDog(this.world.motorbike.pos, 6.5);
+    const mp = this.world.motorbike.pos;
+    const dog = this.world.village.petNearestDog(mp, 6.5);
     if (dog) {
       this.spawnPop(dog.root.position.clone().add(new THREE.Vector3(0, 1.0, 0)), `${dog.name}: บ๊อกๆ!`, false);
     }
-    this.spawnPop(this.world.motorbike.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 'ปิ๊นๆ! ซาเล้งส้มตำมาแล้ว!', false);
+    // Mobile Saleng Street-Cart Vending! Honking in the village with food sells directly to villagers!
+    const inVillageOrTown = Math.abs(mp.x) > 7.5 || mp.z > 10.5;
+    if (inVillageOrTown && this.carried.length > 0) {
+      this.sellFromSaleng();
+      return;
+    }
+    this.spawnPop(mp.clone().add(new THREE.Vector3(0, 1.5, 0)), 'ปิ๊นๆ! ซาเล้งส้มตำมาแล้ว!', false);
+  }
+
+  sellFromSaleng(): void {
+    this.sound.unlock();
+    if (!this.world.motorbike.riding) {
+      this.showToast('ขึ้นขี่รถซาเล้งแล้วขับไปในหมู่บ้านเพื่อจอดขายข้างทางนะ!', 'gold');
+      return;
+    }
+    if (this.carried.length === 0) {
+      this.showToast('ทำอาหารใส่ถาดที่ร้านก่อน แล้วค่อยขับซาเล้งมาเร่ขายในหมู่บ้าน!', 'terracotta');
+      this.sound.playError();
+      return;
+    }
+    const mp = this.world.motorbike.pos;
+    if (Math.abs(mp.x) <= 7.5 && mp.z <= 10.5) {
+      this.showToast('ขับซาเล้งออกไปโซนหมู่บ้านหรือตลาดก่อน ค่อยกดขายข้างทางนะ!', 'gold');
+      return;
+    }
+    const item = this.carried.pop()!;
+    this.syncChefTrayVisual();
+    const base = RECIPES[item.dishId]?.price ?? 70;
+    const pay = Math.round(base * 1.35 * item.quality);
+    this.cash += pay;
+    this.revenueToday += pay;
+    this.servedToday += 1;
+    this.totalServedLifetime += 1;
+    this.combo += 1;
+    this.bestCombo = Math.max(this.bestCombo, this.combo);
+    this.rating = Math.min(5.0, this.rating + 0.05);
+    this.world.spawnCoinBurst(mp, 12);
+    this.sound.playServeSuccess();
+    const shouts = [
+      'ชาวบ้าน: "ส้มตำซาเล้งมาแล้ว! ขอถุงนึงจ้า!"',
+      'ชาวบ้าน: "หอมไกลถึงหน้าบ้านเลย ซื้อเลย!"',
+      'ชาวบ้าน: "ส่งถึงหน้าซอยแบบนี้ เอาทิปเพิ่มไปเลย!"',
+    ];
+    this.spawnPop(mp.clone().add(new THREE.Vector3(0, 1.65, 0)), `+฿${pay} ขายซาเล้ง!`, false);
+    this.showToast(`${shouts[this.totalServedLifetime % shouts.length]} (+฿${pay} รวมโบนัสซาเล้ง +35%)`, 'green');
+    this.saveState();
+    this.emit();
   }
 
   startRivalDuel(): void {
@@ -1772,7 +1833,9 @@ export class GameEngine {
       1.0 + this.getUpgradeLevel('mortar_stone') * 0.06 + (this.isStaffHired('bua') ? 0.05 : 0) + sweetBonus
     );
     const dishId = this.mortar.matchedRecipe;
-    this.carried.push({ dishId, quality });
+    const chiliCount = this.mortar.ingredientsAdded.filter((i) => i === 'chili').length;
+    const spiceLevel: SpiceLevel = chiliCount === 0 ? 'mild' : chiliCount >= 2 ? 'fiery' : 'medium';
+    this.carried.push({ dishId, quality, spiceLevel });
     this.syncChefTrayVisual();
     this.sound.playPlate();
     this.spawnPop(
@@ -2026,11 +2089,11 @@ export class GameEngine {
       }
       const dish = this.carried.splice(mainIdx, 1)[0];
       this.syncChefTrayVisual();
-      this.completeOrder(t, dish.quality);
+      this.completeOrder(t, dish.quality, dish.spiceLevel);
     }
   }
 
-  private completeOrder(t: TableState, quality: number): void {
+  private completeOrder(t: TableState, quality: number, servedSpice?: SpiceLevel): void {
     if (!t.order) return;
     const ord = t.order;
     const recipe = RECIPES[ord.dishId];
@@ -2077,12 +2140,14 @@ export class GameEngine {
     const workerFastTip = ord.archetype === 'worker' && ord.patience > 0.5 ? 0.10 : 0;
     const viralTip = this.viralBoost ? 0.05 : 0;
     const marketFairTip = this.dailyEvent === 'market_fair' ? 0.06 : 0;
+    const spiceMatch = Boolean(ord.spiceLevel && servedSpice && servedSpice === ord.spiceLevel);
+    const spiceTip = spiceMatch ? 0.07 : 0;
     const homeBuffTip = this.family.homeBuffActive ? 0.05 : 0;
     const tipRatio = Math.min(
-      0.30,
+      0.34,
       Math.max(
         0.03,
-        ord.patience * 0.14 + lanternTip + coolerTip + buaTip + workerFastTip + viralTip + marketFairTip + homeBuffTip + Math.min(0.12, this.tipBonusExtra)
+        ord.patience * 0.14 + lanternTip + coolerTip + buaTip + workerFastTip + viralTip + marketFairTip + homeBuffTip + spiceTip + Math.min(0.12, this.tipBonusExtra)
       )
     );
     const tip = Math.round(price * tipRatio);
@@ -2093,10 +2158,10 @@ export class GameEngine {
       'สมคำร่ำลือ ครัวอีสาน!',
       'กินแล้วติดใจ 5 ดาวเต็ม!',
     ];
-    this.world.spawnCoinBurst(TABLE_POSITIONS[t.index], 8);
+    this.world.spawnCoinBurst(TABLE_POSITIONS[t.index], spiceMatch ? 12 : 8);
     this.spawnPop(
       TABLE_POSITIONS[t.index].clone().add(new THREE.Vector3(0, 1.85, 0)),
-      praiseQuotes[this.totalServedLifetime % praiseQuotes.length],
+      spiceMatch ? 'เผ็ดตรงใจเป๊ะ!! (+ทิปพิเศษ)' : praiseQuotes[this.totalServedLifetime % praiseQuotes.length],
       false
     );
 
@@ -2448,11 +2513,14 @@ export class GameEngine {
     table.status = 'waiting';
     table.customerRig = rig;
     table.customerId = id;
+    const spicePool: SpiceLevel[] = ['mild', 'medium', 'fiery'];
+    const spiceLevel = RECIPES[dishId].category === 'mortar' ? spicePool[Math.floor(Math.random() * spicePool.length)] : undefined;
     table.order = {
       id,
       tableIndex: table.index,
       dishId,
       extraDishId,
+      spiceLevel,
       archetype,
       patience: 1.0,
       maxPatience,

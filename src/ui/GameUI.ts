@@ -468,10 +468,18 @@ export class GameUI {
               : isFeat
               ? '<span class="arch-badge feat">เด่น +20%</span>'
               : '';
+          const spiceTag =
+            o.spiceLevel === 'fiery'
+              ? '<span class="arch-badge fast">เผ็ดพ่นไฟ</span>'
+              : o.spiceLevel === 'mild'
+              ? '<span class="arch-badge set">ไม่เผ็ด</span>'
+              : o.spiceLevel === 'medium'
+              ? '<span class="arch-badge">เผ็ดกลาง</span>'
+              : '';
           const displayPrice = isFeat ? Math.round(RECIPES[o.dishId].price * 1.2) : RECIPES[o.dishId].price;
           return `
             <button class="order-slip ${pct < 30 ? 'urgent' : ''} ${isFeat ? 'featured' : ''}" data-action="quick-order" data-index="${o.tableIndex}" title="แตะเพื่อไปทำหรือเสิร์ฟโต๊ะ ${o.tableIndex + 1} ทันที">
-              <div class="order-slip-head"><span>โต๊ะ ${o.tableIndex + 1} ${archTag}</span><span>฿${displayPrice}</span></div>
+              <div class="order-slip-head"><span>โต๊ะ ${o.tableIndex + 1} ${archTag} ${spiceTag}</span><span>฿${displayPrice}</span></div>
               <div class="order-slip-dish">${iconSvg(o.dishId, 13)}<span>${RECIPES[o.dishId].shortTh}${o.extraDishId ? ` + ${RECIPES[o.extraDishId].shortTh}` : ''}</span></div>
               <div class="patience-track"><div class="patience-fill ${tone}" style="width:${pct.toFixed(0)}%"></div></div>
             </button>
@@ -890,7 +898,8 @@ export class GameUI {
               <button class="hud-btn ${snap.ridingBike ? 'is-active' : ''}" data-action="ride-bike">${iconSvg('quest', 15)}<span>${snap.ridingBike ? `จอด (${snap.bikeSpeedKmh} กม./ชม.)` : 'ขี่ซาเล้ง'}</span></button>
               ${
                 snap.ridingBike
-                  ? `<button class="hud-btn" data-action="honk-bike">${iconSvg('bell', 15)}<span>บีบแตร</span></button>`
+                  ? `<button class="hud-btn" data-action="honk-bike">${iconSvg('bell', 15)}<span>บีบแตร</span></button>
+                     ${snap.carried.length > 0 ? `<button class="hud-btn is-active" data-action="sell-saleng">${iconSvg('coin', 15)}<span>ขายซาเล้ง +35%</span></button>` : ''}`
                   : `<button class="hud-btn" data-action="start-duel">${iconSvg('star', 15)}<span>ดวลเชฟ</span></button>`
               }
               <button class="hud-btn ${snap.inHome ? 'is-active' : ''}" data-action="${snap.inHome ? 'return-shop' : 'go-home'}">${iconSvg('staff', 15)}<span>${snap.inHome ? 'กลับร้าน' : 'กลับบ้าน'}</span></button>
@@ -1734,6 +1743,9 @@ export class GameUI {
             break;
           case 'honk-bike':
             this.engine.honkMotorbike();
+            break;
+          case 'sell-saleng':
+            this.engine.sellFromSaleng();
             break;
           case 'start-duel':
             this.engine.startRivalDuel();

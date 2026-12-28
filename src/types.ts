@@ -381,11 +381,14 @@ export interface RecipeLearnDef {
 
 export type GamePhase = 'title' | 'story' | 'playing' | 'day_summary';
 
+export type SpiceLevel = 'mild' | 'medium' | 'fiery';
+
 export interface OrderSnapshot {
   id: string;
   tableIndex: number;
   dishId: DishId;
   extraDishId?: DishId;
+  spiceLevel?: SpiceLevel;
   archetype: CustomerArchetype;
   patience: number; // 0..1
   maxPatience: number;
@@ -412,6 +415,7 @@ export interface GrillSlotState {
 export interface CarriedDish {
   dishId: DishId;
   quality: number; // 0.6..1.5
+  spiceLevel?: SpiceLevel;
 }
 
 export interface ToastNotice {
