@@ -4,8 +4,8 @@ import { resolveWorldCollisions } from './TownDistrict';
 
 export class PlayerMotorbike {
   readonly root = new THREE.Group();
-  readonly pos = new THREE.Vector3(6.2, 0.06, 5.8);
-  yaw = -Math.PI / 2;
+  readonly pos = new THREE.Vector3(7.4, 0.06, 6.85);
+  yaw = Math.PI / 2;
   speed = 0;
   riding = false;
 

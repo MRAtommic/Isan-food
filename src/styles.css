@@ -2606,3 +2606,100 @@ body {
   font-size: 12.5px;
   color: var(--cream);
 }
+
+/* ---------- Live Open-World Village Mini-Map Radar ---------- */
+.minimap-card {
+  position: fixed;
+  right: 18px;
+  bottom: 84px;
+  width: 196px;
+  background: rgba(24, 18, 13, 0.82);
+  border: 1px solid rgba(226, 182, 114, 0.36);
+  border-radius: 14px;
+  padding: 7px 8px 8px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+  z-index: 26;
+  pointer-events: none;
+}
+
+.mm-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: rgba(245, 232, 208, 0.82);
+  margin-bottom: 5px;
+  font-weight: 600;
+}
+
+.mm-canvas {
+  position: relative;
+  width: 100%;
+  height: 104px;
+  border-radius: 9px;
+  background: radial-gradient(circle at 50% 45%, rgba(64, 88, 52, 0.65), rgba(34, 46, 28, 0.92));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.mm-road {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 46%;
+  height: 14px;
+  background: rgba(34, 34, 38, 0.85);
+  border-top: 1px dashed rgba(245, 204, 96, 0.45);
+  border-bottom: 1px dashed rgba(245, 204, 96, 0.45);
+}
+
+.mm-poi {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: #fff9ef;
+  white-space: nowrap;
+}
+
+.mm-shop { background: rgba(204, 88, 42, 0.9); }
+.mm-home { background: rgba(74, 146, 82, 0.9); }
+.mm-play { background: rgba(186, 134, 44, 0.88); }
+.mm-lake { background: rgba(54, 132, 184, 0.9); }
+.mm-bell { background: rgba(138, 108, 56, 0.88); }
+.mm-town { background: rgba(76, 82, 92, 0.88); }
+
+.mm-dot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+
+.mm-player {
+  width: 9px;
+  height: 9px;
+  background: #ffffff;
+  border: 2px solid #ff9924;
+  box-shadow: 0 0 8px rgba(255, 198, 72, 0.95);
+  z-index: 4;
+}
+
+.mm-bike {
+  width: 7px;
+  height: 7px;
+  background: #ef4433;
+  border: 1.5px solid #fff;
+  z-index: 3;
+}
+
+.mm-delivery {
+  width: 11px;
+  height: 11px;
+  background: #ffcf4d;
+  border: 2px solid #fff;
+  box-shadow: 0 0 10px #ffcf4d;
+  animation: feverPulse 0.9s infinite;
+  z-index: 5;
+}

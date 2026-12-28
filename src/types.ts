@@ -541,6 +541,8 @@ export interface GameSnapshot {
   sprinting: boolean;
   ridingBike: boolean;
   bikeSpeedKmh: number;
+  playerMapPos: [number, number, number]; // [x, z, facing]
+  bikeMapPos: [number, number]; // [x, z]
   championWins: number;
   duel: RivalDuelState;
   delivery: DeliveryMission | null;

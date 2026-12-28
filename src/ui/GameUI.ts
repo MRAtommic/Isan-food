@@ -384,6 +384,8 @@ export class GameUI {
       snap.miniGame.hits,
       snap.ridingBike,
       snap.ridingBike ? snap.bikeSpeedKmh : 0,
+      Math.round(snap.playerMapPos[0]),
+      Math.round(snap.playerMapPos[1]),
       snap.championWins,
       snap.duel.active,
       snap.duel.active ? `${Math.round(snap.duel.cursor * 100)}:${Math.round(snap.duel.playerScore)}:${Math.round(snap.duel.rivalScore)}:${Math.ceil(snap.duel.timeLeft)}` : '',
@@ -598,8 +600,8 @@ export class GameUI {
         parts.push(`<div class="fp-reticle" aria-hidden="true"></div>`);
       }
 
-      // Mortar close-up cooking dock (horizontal swipe strip on mobile!)
-      if (snap.cameraMode === 'mortar') {
+      // Mortar close-up cooking dock (hidden during Rival Chef Boss Duel for clean arena view!)
+      if (snap.cameraMode === 'mortar' && !snap.duel.active) {
         const added = new Set(snap.mortar.ingredientsAdded);
         const pct = Math.round((snap.mortar.pounds / snap.mortar.targetPounds) * 100);
         const ingBtns = INGREDIENTS.map(
@@ -926,6 +928,44 @@ export class GameUI {
             </div>
           `);
         }
+      }
+
+      // Live Open-World Village Mini-Map Radar (Desktop overview, hides when drawer/duel/cooking open)
+      if (snap.cameraMode === 'overview' && snap.activeDrawer === 'none' && !snap.duel.active && snap.miniGame.kind === 'none') {
+        const toMap = (wx: number, wz: number): [number, number] => {
+          const px = Math.max(4, Math.min(96, ((wx + 42) / 84) * 100));
+          const py = Math.max(6, Math.min(94, ((wz + 12) / 46) * 100));
+          return [Math.round(px), Math.round(py)];
+        };
+        const [plX, plY] = toMap(snap.playerMapPos[0], snap.playerMapPos[1]);
+        const [bkX, bkY] = toMap(snap.bikeMapPos[0], snap.bikeMapPos[1]);
+        const dlvDot = snap.delivery
+          ? (() => {
+              const [dx, dy] = toMap(snap.delivery!.targetPos[0], snap.delivery!.targetPos[2]);
+              return `<div class="mm-dot mm-delivery" style="left:${dx}%;top:${dy}%" title="จุดส่งเดลิเวอรี่"></div>`;
+            })()
+          : '';
+        parts.push(`
+          <div class="minimap-card desktop-only" aria-label="แผนที่หมู่บ้าน">
+            <div class="mm-head">
+              <span>แผนที่หมู่บ้าน</span>
+              <span>${snap.ridingBike ? `${snap.bikeSpeedKmh} กม./ชม.` : snap.inHome ? 'ในบ้าน' : 'กำลังสำรวจ'}</span>
+            </div>
+            <div class="mm-canvas">
+              <div class="mm-road"></div>
+              <div class="mm-poi mm-home" style="left:30%;top:24%" title="บ้านสวนครอบครัว">บ้าน</div>
+              <div class="mm-poi mm-shop" style="left:50%;top:26%" title="ร้านครัวอีสาน">ร้าน</div>
+              <div class="mm-poi mm-play" style="left:70%;top:28%" title="ลานเด็กเล่น & ตะกร้อ">ตะกร้อ</div>
+              <div class="mm-poi mm-lake" style="left:85%;top:18%" title="บึงตกปลาหมู่บ้าน">บึง</div>
+              <div class="mm-poi mm-bell" style="left:16%;top:26%" title="หอระฆังหมู่บ้าน">วัด</div>
+              <div class="mm-poi mm-town" style="left:33%;top:76%" title="มาร์เก็ตอีสาน">ห้าง</div>
+              <div class="mm-poi mm-town" style="left:68%;top:80%" title="ตลาดสดใหญ่">ตลาด</div>
+              ${!snap.ridingBike ? `<div class="mm-dot mm-bike" style="left:${bkX}%;top:${bkY}%" title="ซาเล้งส้มตำ"></div>` : ''}
+              ${dlvDot}
+              <div class="mm-dot mm-player" style="left:${plX}%;top:${plY}%"></div>
+            </div>
+          </div>
+        `);
       }
 
       // Drawers (Slide-over on Desktop, Sleek Bottom Sheet on Mobile!)

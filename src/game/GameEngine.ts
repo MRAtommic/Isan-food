@@ -1280,6 +1280,7 @@ export class GameEngine {
     this.activeDrawer = 'none';
     if (this.world.motorbike.riding) this.world.motorbike.riding = false;
     this.cameraMode = 'mortar';
+    this.world.setRivalDuelVisible(true);
     this.duel = {
       active: true,
       rivalName: 'เชฟเก่ง (แชมป์ส้มตำอำเภอ)',
@@ -1335,6 +1336,7 @@ export class GameEngine {
 
   private finishRivalDuel(won: boolean): void {
     this.duel.active = false;
+    this.world.setRivalDuelVisible(false);
     this.cameraMode = 'overview';
     if (won) {
       this.championWins += 1;
@@ -1360,6 +1362,7 @@ export class GameEngine {
 
   closeRivalDuel(): void {
     this.duel.active = false;
+    this.world.setRivalDuelVisible(false);
     this.cameraMode = 'overview';
     this.emit();
   }
@@ -2749,9 +2752,11 @@ export class GameEngine {
       }
     }
 
-    if (this.duel.active && (e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
-      e.preventDefault();
-      this.hitDuelPound();
+    if (this.duel.active) {
+      if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+        e.preventDefault();
+        this.hitDuelPound();
+      }
       return;
     }
 
@@ -3295,6 +3300,8 @@ export class GameEngine {
       sprinting: this.sprinting || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'),
       ridingBike: this.world.motorbike.riding,
       bikeSpeedKmh: Math.round(Math.abs(this.world.motorbike.speed) * 4.5),
+      playerMapPos: [this.world.chef.pos.x, this.world.chef.pos.z, this.world.chef.facing],
+      bikeMapPos: [this.world.motorbike.pos.x, this.world.motorbike.pos.z],
       championWins: this.championWins,
       duel: { ...this.duel },
       delivery: this.delivery ? { ...this.delivery } : null,
@@ -3505,6 +3512,9 @@ export class GameEngine {
           // Seat chef cleanly on the motorbike saddle!
           const mp = this.world.motorbike.pos;
           const by = this.world.motorbike.yaw;
+          if (Math.abs(this.world.motorbike.speed) > 2.0 && Math.random() < dt * 10) {
+            this.world.spawnExhaustPuff(new THREE.Vector3(mp.x - Math.sin(by) * 0.72, mp.y, mp.z - Math.cos(by) * 0.72));
+          }
           this.world.chef.pos.set(mp.x - Math.sin(by) * 0.14, mp.y + 0.36, mp.z - Math.cos(by) * 0.14);
           this.world.chef.root.position.copy(this.world.chef.pos);
           this.world.chef.facing = by;

@@ -187,6 +187,8 @@ export class IsanWorld {
   private rainPoints: THREE.Points | null = null;
   private rainActive = false;
   private fatherRig: CharacterRig | null = null;
+  private rivalChefRig: CharacterRig | null = null;
+  private skyLanterns: { group: THREE.Group; baseX: number; baseZ: number; speed: number; phase: number }[] = [];
   private homeFatherRig: CharacterRig | null = null;
   private motherRig: CharacterRig | null = null;
   private siblingRig: CharacterRig | null = null;
@@ -303,6 +305,7 @@ export class IsanWorld {
     this.buildIngredientBowls();
     this.mortarHitbox = this.buildStationHitboxes();
     this.buildAtmosphericParticles();
+    this.buildSkyLanterns();
     this.buildGuidingBeacon();
     this.town = new TownDistrict();
     this.scene.add(this.town.group);
@@ -412,6 +415,7 @@ export class IsanWorld {
     this.town.setupVehicles(loaded['town_vehicles.glb']);
     this.town.setupLifeNPCs((s, a, h, c, o) => this.createCharacter(s, a, h, c, o));
     this.setupFamilyMembers();
+    this.setupRivalChef();
     this.village.setupVillagePeople((s, a, h, c, o) => this.createCharacter(s, a, h, c, o));
   }
 
@@ -1755,6 +1759,83 @@ export class IsanWorld {
   setRainWeather(active: boolean): void {
     this.rainActive = active;
     if (this.rainPoints) this.rainPoints.visible = active;
+  }
+
+  private buildSkyLanterns(): void {
+    const lanternMat = new THREE.MeshStandardMaterial({
+      color: '#ffdf9e',
+      emissive: '#ff8c24',
+      emissiveIntensity: 3.4,
+      roughness: 0.35,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const rimMat = new THREE.MeshStandardMaterial({ color: '#4a2a12', roughness: 0.8 });
+    for (let i = 0; i < 22; i++) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.16, 0.56, 10), lanternMat);
+      g.add(body);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.018, 6, 12), rimMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = -0.28;
+      g.add(rim);
+      const bx = -38 + (i * 3.7) % 76 + (Math.sin(i * 4.1) * 4);
+      const bz = -24 + (i % 4) * 5.5;
+      g.position.set(bx, 3.0 + (i % 7) * 2.8, bz);
+      this.scene.add(g);
+      this.skyLanterns.push({
+        group: g,
+        baseX: bx,
+        baseZ: bz,
+        speed: 0.45 + (i % 5) * 0.14,
+        phase: i * 1.3,
+      });
+    }
+  }
+
+  private setupRivalChef(): void {
+    if (!this.characterTemplate) return;
+    const rival = this.createCharacter('#1e1d20', '#b8251e', '#1a1614', true, {
+      hair: 'bandana',
+      showApron: true,
+      skinColor: '#d4a37c',
+      pantsColor: '#1a1b1f',
+      mustache: true,
+      heightScale: 1.04,
+      sashVariant: 2,
+    });
+    rival.pos.set(0.82, DECK_Y, -2.92);
+    rival.root.position.copy(rival.pos);
+    rival.root.rotation.y = -0.35;
+    rival.root.visible = false;
+    this.scene.add(rival.root);
+    this.rivalChefRig = rival;
+  }
+
+  setRivalDuelVisible(visible: boolean): void {
+    if (this.rivalChefRig) this.rivalChefRig.root.visible = visible;
+  }
+
+  spawnExhaustPuff(pos: THREE.Vector3): void {
+    const mat = new THREE.SpriteMaterial({
+      map: this.smokeTex,
+      color: '#dcd6ce',
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+    });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.setScalar(0.18);
+    sp.position.set(pos.x, pos.y + 0.34, pos.z);
+    this.scene.add(sp);
+    this.particles.push({
+      sprite: sp,
+      vel: new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.55, (Math.random() - 0.5) * 0.3),
+      life: 0,
+      maxLife: 0.55,
+      grow: 0.45,
+      kind: 'smoke',
+    });
   }
 
   private setupFamilyMembers(): void {
@@ -3279,10 +3360,23 @@ export class IsanWorld {
       }
     }
 
-    // Drift dust motes & fireflies gently
+    // Drift dust motes, fireflies & rising Thai Sky Lanterns (โคมลอยอีสาน!)
     this.dustMotes.rotation.y += dt * 0.025;
     this.fireflies.position.y = Math.sin(this.elapsed * 0.9) * 0.16;
     this.fireflies.rotation.y -= dt * 0.03;
+    const showLanterns = this.homeDuskRatio > 0.22;
+    for (const l of this.skyLanterns) {
+      l.group.visible = showLanterns;
+      if (!showLanterns) continue;
+      l.group.position.y += dt * l.speed;
+      if (l.group.position.y > 26) l.group.position.y = 2.4;
+      l.group.position.x = l.baseX + Math.sin(this.elapsed * 0.55 + l.phase) * 1.1;
+      l.group.rotation.y += dt * 0.25;
+    }
+    if (this.rivalChefRig && this.rivalChefRig.root.visible) {
+      this.rivalChefRig.rightArm.rotation.x = -0.75 + Math.sin(this.elapsed * 14) * 0.45;
+      this.rivalChefRig.body.position.y = this.rivalChefRig.baseBodyY + Math.abs(Math.sin(this.elapsed * 14)) * 0.03;
+    }
     this.town.update(dt);
     this.familyHome.update(dt, this.elapsed, this.homeDuskRatio);
     this.village.update(dt, this.elapsed, this.homeDuskRatio);
