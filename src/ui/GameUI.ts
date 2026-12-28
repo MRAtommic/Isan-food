@@ -307,8 +307,14 @@ export class GameUI {
       fsBtn.innerHTML = `${iconSvg(this.isFullscreen ? 'exit-fullscreen' : 'fullscreen', 16)}<span class="hide-sm">${this.isFullscreen ? 'ออกเต็มจอ' : 'เต็มจอ'}</span>`;
     }
 
-    // Show thumb joystick cleanly ONLY during active overview exploration (hidden in mortar/grill/drawer)
-    const showJoy = snap.phase === 'playing' && snap.cameraMode === 'overview' && snap.activeDrawer === 'none';
+    // Show thumb joystick cleanly ONLY during active overview exploration (hidden in mortar/grill/drawer/dialogue/minigame/duel)
+    const showJoy =
+      snap.phase === 'playing' &&
+      snap.cameraMode === 'overview' &&
+      snap.activeDrawer === 'none' &&
+      !snap.activeDialogue &&
+      !snap.duel.active &&
+      snap.miniGame.kind === 'none';
     this.joystickZone.classList.toggle('hidden', !showJoy);
 
     // Live-update Mortar Rhythm Needle smoothly without rebuilding DOM!
@@ -911,35 +917,70 @@ export class GameUI {
           </div>
         `);
 
-        // Mobile bottom-right clean thumb cluster (NEVER blocks center or left joystick!)
-        if (snap.activeDrawer === 'none') {
-          parts.push(`
-            <div class="mobile-actions mobile-only">
-              ${
-                snap.heldDishes.length > 0 && snap.carried.length < 3
-                  ? `<button class="mobile-tray-pill warm" data-action="retrieve-held" data-index="0">${iconSvg('shelf', 13)}<span>หยิบจานพัก (${snap.heldDishes.length})</span></button>`
-                  : ''
-              }
-              ${
-                snap.carried.length > 0
-                  ? `<div class="mobile-tray-bar">
-                      <button class="mobile-tray-pill" data-action="park-dish">${iconSvg('shelf', 13)}<span>พักจาน</span></button>
-                      <button class="mobile-tray-pill danger" data-action="clear-tray">${iconSvg('trash', 13)}<span>ทิ้งหมด</span></button>
-                    </div>
-                    <div class="mobile-tray-dots">${slots}</div>`
-                  : ''
-              }
-              ${
-                contextLabel
-                  ? `<button class="fab-primary" data-action="context-act">${iconSvg(contextIcon, 20)}<span>${contextLabel}</span></button>`
-                  : `<div class="fab-row">
-                      <button class="fab-mini" data-action="cam-mortar" aria-label="ครก">${iconSvg('mortar', 18)}</button>
-                      <button class="fab-mini" data-action="cam-grill" aria-label="เตาย่าง">${iconSvg('grill', 18)}</button>
-                      <button class="fab-mini" data-action="pick-rice" aria-label="ข้าวเหนียว">${iconSvg('steamer', 18)}</button>
-                    </div>`
-              }
-            </div>
-          `);
+        // Mobile bottom-right clean contextual thumb cluster (NEVER blocks center, joystick, mini-game, or dialogue!)
+        if (snap.activeDrawer === 'none' && !snap.activeDialogue && !snap.duel.active && snap.miniGame.kind === 'none') {
+          if (snap.ridingBike) {
+            // Dedicated Mobile Saleng Motorbike Driving Controls (Speed, Horn, Sell +35%, Park/Dismount!)
+            parts.push(`
+              <div class="mobile-actions mobile-only mobile-bike-cluster">
+                <div class="mobile-speed-pill">${snap.bikeSpeedKmh} กม./ชม.</div>
+                ${
+                  snap.nearStation === 'delivery_target'
+                    ? `<button class="fab-primary" data-action="context-act">${iconSvg('coin', 18)}<span>ส่งเดลิเวอรี่รับเงิน!</span></button>`
+                    : ''
+                }
+                <div class="mobile-tray-bar">
+                  <button class="mobile-tray-pill warm" data-action="honk-bike">${iconSvg('bell', 14)}<span>บีบแตร</span></button>
+                  ${
+                    snap.carried.length > 0
+                      ? `<button class="mobile-tray-pill success" data-action="sell-saleng">${iconSvg('coin', 14)}<span>ขายซาเล้ง +35%</span></button>`
+                      : ''
+                  }
+                </div>
+                <button class="fab-primary bike-park-btn" data-action="ride-bike">${iconSvg('quest', 18)}<span>จอดซาเล้ง</span></button>
+              </div>
+            `);
+          } else if (snap.inHome) {
+            // Dedicated Mobile Family Home Controls (Talk, Decorate/Care, Return to Shop!)
+            parts.push(`
+              <div class="mobile-actions mobile-only">
+                <div class="mobile-tray-bar">
+                  <button class="mobile-tray-pill warm" data-action="drawer-home">${iconSvg('upgrade', 13)}<span>ดูแล/แต่งบ้าน</span></button>
+                  <button class="mobile-tray-pill" data-action="return-shop">${iconSvg('mortar', 13)}<span>กลับร้าน</span></button>
+                </div>
+                <button class="fab-primary" data-action="context-act">${iconSvg('staff', 19)}<span>คุยกับพ่อ·แม่·น้อง</span></button>
+              </div>
+            `);
+          } else {
+            parts.push(`
+              <div class="mobile-actions mobile-only">
+                ${
+                  snap.heldDishes.length > 0 && snap.carried.length < 3
+                    ? `<button class="mobile-tray-pill warm" data-action="retrieve-held" data-index="0">${iconSvg('shelf', 13)}<span>หยิบจานพัก (${snap.heldDishes.length})</span></button>`
+                    : ''
+                }
+                ${
+                  snap.carried.length > 0
+                    ? `<div class="mobile-tray-bar">
+                        <button class="mobile-tray-pill" data-action="park-dish">${iconSvg('shelf', 13)}<span>พักจาน</span></button>
+                        <button class="mobile-tray-pill danger" data-action="clear-tray">${iconSvg('trash', 13)}<span>ทิ้งหมด</span></button>
+                      </div>
+                      <div class="mobile-tray-dots">${slots}</div>`
+                    : ''
+                }
+                ${
+                  contextLabel
+                    ? `<button class="fab-primary" data-action="context-act">${iconSvg(contextIcon, 20)}<span>${contextLabel}</span></button>`
+                    : `<div class="fab-row">
+                        <button class="fab-mini" data-action="cam-mortar" aria-label="ครก">${iconSvg('mortar', 18)}</button>
+                        <button class="fab-mini" data-action="cam-grill" aria-label="เตาย่าง">${iconSvg('grill', 18)}</button>
+                        <button class="fab-mini" data-action="pick-rice" aria-label="ข้าวเหนียว">${iconSvg('steamer', 18)}</button>
+                        <button class="fab-mini" data-action="ride-bike" aria-label="ขี่ซาเล้ง">${iconSvg('quest', 18)}</button>
+                      </div>`
+                }
+              </div>
+            `);
+          }
         }
       }
 
@@ -1469,7 +1510,7 @@ export class GameUI {
     }
 
     // Show toast cleanly across ALL phases (Title Screen, Story, Gameplay!)
-    if (snap.toast) {
+    if (snap.toast && !snap.activeDialogue) {
       parts.push(`<div class="toast ${snap.toast.tone}">${snap.toast.text}</div>`);
     }
 
