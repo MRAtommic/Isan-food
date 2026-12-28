@@ -3,7 +3,60 @@ import * as THREE from 'three';
 export interface PbrTextureSet {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
   roughnessMap?: THREE.CanvasTexture;
+}
+
+/** Generate a tangent-space PBR Normal Map from a grayscale height/bump canvas using a 3x3 Sobel kernel */
+function heightToNormalCanvas(src: HTMLCanvasElement, strength = 2.4): HTMLCanvasElement {
+  // Downsample large 1024 canvases to 512 for fast boot while keeping crisp micro-surface normals
+  const w = Math.min(src.width, 512);
+  const h = Math.min(src.height, 512);
+  const tmp = document.createElement('canvas');
+  tmp.width = w;
+  tmp.height = h;
+  const tctx = tmp.getContext('2d')!;
+  tctx.drawImage(src, 0, 0, w, h);
+  const srcData = tctx.getImageData(0, 0, w, h).data;
+
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const octx = out.getContext('2d')!;
+  const dst = octx.createImageData(w, h);
+  const d = dst.data;
+
+  const sample = (x: number, y: number): number => {
+    const xx = (x + w) % w;
+    const yy = (y + h) % h;
+    return srcData[(yy * w + xx) * 4] / 255.0;
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tl = sample(x - 1, y - 1);
+      const t = sample(x, y - 1);
+      const tr = sample(x + 1, y - 1);
+      const l = sample(x - 1, y);
+      const r = sample(x + 1, y);
+      const bl = sample(x - 1, y + 1);
+      const b = sample(x, y + 1);
+      const br = sample(x + 1, y + 1);
+
+      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+      const dz = 1.0;
+      const invLen = 1.0 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+      const idx = (y * w + x) * 4;
+      d[idx] = Math.round((-dx * invLen * 0.5 + 0.5) * 255);
+      d[idx + 1] = Math.round((-dy * invLen * 0.5 + 0.5) * 255);
+      d[idx + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
+      d[idx + 3] = 255;
+    }
+  }
+  octx.putImageData(dst, 0, 0);
+  return out;
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -121,6 +174,7 @@ export function createWoodPlankTextures(repeatX = 3, repeatY = 3): PbrTextureSet
   return {
     map: configureTex(cCol, repeatX, repeatY, true),
     bumpMap: configureTex(cBump, repeatX, repeatY, false),
+    normalMap: configureTex(heightToNormalCanvas(cBump, 2.8), repeatX, repeatY, false),
     roughnessMap: configureTex(cRough, repeatX, repeatY, false),
   };
 }
@@ -176,6 +230,7 @@ export function createPhaKhaoMaTextures(variant = 0): PbrTextureSet {
   return {
     map: configureTex(cCol, 2, 1, true),
     bumpMap: configureTex(cBump, 2, 1, false),
+    normalMap: configureTex(heightToNormalCanvas(cBump, 1.8), 2, 1, false),
   };
 }
 
@@ -226,6 +281,7 @@ export function createBambooWeaveTextures(repeatX = 4, repeatY = 4): PbrTextureS
   return {
     map: configureTex(cCol, repeatX, repeatY, true),
     bumpMap: configureTex(cBump, repeatX, repeatY, false),
+    normalMap: configureTex(heightToNormalCanvas(cBump, 2.4), repeatX, repeatY, false),
   };
 }
 
@@ -264,6 +320,7 @@ export function createZincRoofTextures(repeatX = 4, repeatY = 2): PbrTextureSet 
   return {
     map: configureTex(cCol, repeatX, repeatY, true),
     bumpMap: configureTex(cBump, repeatX, repeatY, false),
+    normalMap: configureTex(heightToNormalCanvas(cBump, 3.2), repeatX, repeatY, false),
   };
 }
 
@@ -314,6 +371,7 @@ export function createGroundTextures(repeatX = 12, repeatY = 12): PbrTextureSet 
   return {
     map: configureTex(cCol, repeatX, repeatY, true),
     bumpMap: configureTex(cBump, repeatX, repeatY, false),
+    normalMap: configureTex(heightToNormalCanvas(cBump, 2.2), repeatX, repeatY, false),
   };
 }
 
@@ -349,6 +407,7 @@ export function createTerracottaTextures(): PbrTextureSet {
   return {
     map: configureTex(cCol, 2, 2, true),
     bumpMap: configureTex(cBump, 2, 2, false),
+    normalMap: configureTex(heightToNormalCanvas(cBump, 2.0), 2, 2, false),
   };
 }
 
@@ -452,6 +511,7 @@ export function createBananaLeafTextures(): PbrTextureSet {
   return {
     map: configureTex(cCol, 1, 1, true),
     bumpMap: configureTex(cBump, 1, 1, false),
+    normalMap: configureTex(heightToNormalCanvas(cBump, 2.0), 1, 1, false),
   };
 }
 
@@ -520,6 +580,7 @@ export function createAsphaltRoadTextures(repeatX = 6): PbrTextureSet {
   return {
     map: configureTex(cCol, repeatX, 1, true),
     bumpMap: configureTex(cBump, repeatX, 1, false),
+    normalMap: configureTex(heightToNormalCanvas(cBump, 2.2), repeatX, 1, false),
   };
 }
 
@@ -552,6 +613,7 @@ export function createSidewalkTextures(repeatX = 16, repeatY = 2): PbrTextureSet
   return {
     map: configureTex(cCol, repeatX, repeatY, true),
     bumpMap: configureTex(cBump, repeatX, repeatY, false),
+    normalMap: configureTex(heightToNormalCanvas(cBump, 2.4), repeatX, repeatY, false),
   };
 }
 

@@ -3,8 +3,20 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {
+  buildInstancedFoliage,
+  buildNoiseDisplacedTerrain,
+  buildProceduralBambooArch,
+  buildProceduralLotusFlower,
+  createColorGradingPass,
+  createDisplacedRock,
+  createVolumetricLightMaterial,
+  createWaterShaderMaterial,
+  WindFoliageHandle,
+} from './RenderEffects';
 import {
   createBambooWeaveTextures,
   createBananaLeafTextures,
@@ -117,6 +129,7 @@ export class IsanWorld {
   readonly camera: THREE.PerspectiveCamera;
   private readonly composer: EffectComposer;
   private readonly bloomPass: UnrealBloomPass;
+  private readonly colorGradePass: ShaderPass;
   private readonly gltfLoader = new GLTFLoader();
 
   // Dynamic lights
@@ -163,6 +176,11 @@ export class IsanWorld {
   private fanBladesObj: THREE.Object3D | null = null;
   private signageGlowMat: THREE.MeshStandardMaterial | null = null;
   private mortarObjRef: THREE.Object3D | null = null;
+  private emberBedMat: THREE.MeshStandardMaterial | null = null;
+  private waterMat: THREE.ShaderMaterial | null = null;
+  private pendantBeamMats: THREE.ShaderMaterial[] = [];
+  private sunBeamMats: THREE.ShaderMaterial[] = [];
+  private foliageHandle: WindFoliageHandle | null = null;
 
   // Characters
   private characterTemplate: THREE.Group | null = null;
@@ -220,34 +238,36 @@ export class IsanWorld {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.14;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2('#3e2d28', 0.0082);
+    this.scene.fog = new THREE.FogExp2('#3e2d28', 0.0076);
 
     // Subtle PBR environment reflections
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.42;
+    this.scene.environmentIntensity = 0.48;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.1, 240);
     this.camera.position.copy(this.camPos);
 
-    // Half-resolution bloom pass = identical soft golden glow at 4x GPU speed!
+    // Post-processing pipeline: RenderPass -> Half-res UnrealBloom -> Filmic Color Grading -> OutputPass
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(Math.max(1, Math.floor(container.clientWidth / 2)), Math.max(1, Math.floor(container.clientHeight / 2))),
-      0.24,
-      0.42,
-      0.90
+      0.28,
+      0.46,
+      0.86
     );
     this.composer.addPass(this.bloomPass);
+    this.colorGradePass = createColorGradingPass();
+    this.composer.addPass(this.colorGradePass);
     this.composer.addPass(new OutputPass());
 
     this.smokeTex = createSoftGlowTexture('rgba(235,222,208,0.52)', 'rgba(235,222,208,0)');
@@ -421,7 +441,7 @@ export class IsanWorld {
           float h = clamp(vWorldDir.y, 0.0, 1.0);
           vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.30, h));
           col = mix(col, uTopColor, smoothstep(0.24, 0.85, h));
-          float sunDot = max(dot(normalize(vWorldDir), uSunDir), 0.0);
+          float sunDot = max(dot(normalize(vWorldDir), uSunDir), 0.0001);
           col += uSunColor * pow(sunDot, 10.0) * 0.38;
           col += uSunColor * pow(sunDot, 140.0) * 1.45;
           gl_FragColor = vec4(col, 1.0);
@@ -436,20 +456,20 @@ export class IsanWorld {
     this.hemiLight = new THREE.HemisphereLight('#8aa4cf', '#6e4526', 0.72);
     this.scene.add(this.hemiLight);
 
-    // Warm golden-hour directional key light casting crisp long shadows
+    // Warm golden-hour directional key light casting crisp long shadows (tight frustum for high texel density)
     this.sunLight = new THREE.DirectionalLight('#ffbe78', 2.95);
     this.sunLight.position.set(-11, 8.5, -6.5);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 1;
-    this.sunLight.shadow.camera.far = 56;
-    const d = 24;
+    this.sunLight.shadow.camera.far = 54;
+    const d = 22;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.00045;
-    this.sunLight.shadow.normalBias = 0.025;
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = 0.022;
     this.scene.add(this.sunLight);
 
     // Cool subtle front-right rim fill for cinematic warm/cool separation
@@ -472,33 +492,30 @@ export class IsanWorld {
   }
 
   private buildEnvironmentAndArchitecture(): THREE.Mesh {
-    const groundTex = createGroundTextures(30, 30);
-    const groundGeo = new THREE.CircleGeometry(140, 64);
-    const groundMat = new THREE.MeshStandardMaterial({
-      map: groundTex.map,
-      bumpMap: groundTex.bumpMap,
-      bumpScale: 0.06,
-      roughness: 0.96,
-      metalness: 0.0,
-    });
-    const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
+    // Noise-displaced Isan countryside terrain (flat over playable town/restaurant/paddies, rolling hills beyond!)
+    const groundTex = createGroundTextures(34, 34);
+    const ground = buildNoiseDisplacedTerrain(groundTex);
     this.scene.add(ground);
 
-    // Distant rolling Isan horizon hills pushed FAR beyond town plaza (never clip buildings!)
-    const hillMat = new THREE.MeshStandardMaterial({ color: '#2b3223', roughness: 0.98 });
-    for (let i = 0; i < 20; i++) {
-      const ang = (i / 20) * Math.PI * 2;
-      const dist = 84 + (i % 3) * 12;
-      const r = 13 + (i % 4) * 3.5;
-      const h = 7.5 + (i % 3) * 3.8;
-      const hill = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 10), hillMat);
-      hill.scale.set(1.5, h / r, 1.0);
-      hill.position.set(Math.cos(ang) * dist, -1.2, Math.sin(ang) * dist);
-      hill.rotation.y = ang;
-      this.scene.add(hill);
+    // Sculpted noise-displaced boulders framing the garden & lotus pond
+    const rockSpots: [number, number, number, number][] = [
+      [6.9, 1.5, 0.42, 1.1],
+      [7.4, 3.6, 0.34, 2.3],
+      [11.3, 3.4, 0.48, 3.7],
+      [-7.6, 2.6, 0.38, 5.2],
+      [-5.6, 3.8, 0.28, 6.4],
+    ];
+    for (const [rx, rz, rad, seed] of rockSpots) {
+      const rock = createDisplacedRock(rad, seed);
+      rock.position.set(rx, rad * 0.22, rz);
+      this.scene.add(rock);
     }
+
+    // Procedural curved bamboo entrance archway with lashed rungs & warm emissive woven lanterns
+    const arch = buildProceduralBambooArch(this.bambooTex);
+    arch.group.position.set(0, 0, 5.15);
+    this.scene.add(arch.group);
+    this.bulbMaterials.push(...arch.emissiveMats);
 
     // Sandstone garden stepping stones leading to front veranda stairs
     const stoneMat = new THREE.MeshStandardMaterial({ color: '#8f7d68', roughness: 0.9 });
@@ -510,14 +527,15 @@ export class IsanWorld {
       this.scene.add(stone);
     }
 
-    // Teak raised veranda deck platform
+    // Teak raised veranda deck platform (Full PBR: Albedo + Normal + Roughness)
     const deckMat = new THREE.MeshStandardMaterial({
       map: this.woodTex.map,
-      bumpMap: this.woodTex.bumpMap,
-      bumpScale: 0.035,
+      normalMap: this.woodTex.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
       roughnessMap: this.woodTex.roughnessMap,
-      roughness: 0.78,
-      metalness: 0.04,
+      roughness: 0.82,
+      metalness: 0.05,
+      envMapIntensity: 0.9,
     });
     const deck = new THREE.Mesh(new THREE.BoxGeometry(10.6, DECK_Y, 7.9), deckMat);
     deck.position.set(0, DECK_Y / 2, 0.35);
@@ -565,12 +583,12 @@ export class IsanWorld {
       this.scene.add(post);
     }
 
-    // Back woven bamboo kitchen screen wall (leaves upper sky peeking over!)
+    // Back woven bamboo kitchen screen wall (PBR normalMap)
     const bambooMat = new THREE.MeshStandardMaterial({
       map: this.bambooTex.map,
-      bumpMap: this.bambooTex.bumpMap,
-      bumpScale: 0.04,
-      roughness: 0.85,
+      normalMap: this.bambooTex.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughness: 0.84,
     });
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(10.0, 2.55, 0.12), bambooMat);
     backWall.position.set(0, DECK_Y + 1.275, -3.32);
@@ -603,10 +621,11 @@ export class IsanWorld {
 
     const zincMat = new THREE.MeshStandardMaterial({
       map: this.zincTex.map,
-      bumpMap: this.zincTex.bumpMap,
-      bumpScale: 0.055,
-      roughness: 0.56,
-      metalness: 0.62,
+      normalMap: this.zincTex.normalMap,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughness: 0.50,
+      metalness: 0.68,
+      envMapIntensity: 1.15,
     });
     const roofPitch = Math.atan2(4.18 - 3.68, 2.46);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(11.3, 0.08, 3.05), zincMat);
@@ -850,15 +869,17 @@ export class IsanWorld {
   private buildKitchenCounter(): void {
     const slabMat = new THREE.MeshStandardMaterial({
       map: this.woodTex.map,
-      bumpMap: this.woodTex.bumpMap,
-      bumpScale: 0.03,
-      roughness: 0.62,
-      metalness: 0.05,
+      normalMap: this.woodTex.normalMap,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      roughnessMap: this.woodTex.roughnessMap,
+      roughness: 0.58,
+      metalness: 0.06,
+      envMapIntensity: 0.95,
     });
     const baseMat = new THREE.MeshStandardMaterial({
       map: this.bambooTex.map,
-      bumpMap: this.bambooTex.bumpMap,
-      bumpScale: 0.04,
+      normalMap: this.bambooTex.normalMap,
+      normalScale: new THREE.Vector2(0.9, 0.9),
       roughness: 0.85,
     });
     const trimMat = new THREE.MeshStandardMaterial({ color: '#2b1b11', roughness: 0.72 });
@@ -1002,6 +1023,18 @@ export class IsanWorld {
     gltfRoot.position.copy(GRILL_POS);
     gltfRoot.scale.setScalar(1.06);
     this.scene.add(gltfRoot);
+
+    // Glowing animated emissive charcoal ember bed inside the brazier!
+    this.emberBedMat = new THREE.MeshStandardMaterial({
+      color: '#3a140a',
+      emissive: '#ff4a14',
+      emissiveIntensity: 3.4,
+      roughness: 0.9,
+    });
+    const emberDisc = new THREE.Mesh(new THREE.CircleGeometry(0.24, 16), this.emberBedMat);
+    emberDisc.rotation.x = -Math.PI / 2;
+    emberDisc.position.set(GRILL_POS.x, GRILL_POS.y + 0.34, GRILL_POS.z);
+    this.scene.add(emberDisc);
 
     // Build 4 animated skewer slots resting neatly on the grill grate
     const slotOffsets = [-0.18, -0.06, 0.06, 0.18];
@@ -1268,15 +1301,9 @@ export class IsanWorld {
   }
 
   private buildIsanScenicWorld(): void {
-    // 1. Lush Emerald Isan Rice Paddies (ทุ่งนาข้าวเขียวขจี) behind and flanking the restaurant
+    // 1. Lush Emerald Isan Rice Paddies with Custom GLSL Water Shader + GPU Instanced Wind-Sway Foliage!
     const bundMat = new THREE.MeshStandardMaterial({ color: '#5c462e', roughness: 0.94 });
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: '#2e5245',
-      roughness: 0.18,
-      metalness: 0.35,
-    });
-    const riceLeafMat = new THREE.MeshStandardMaterial({ color: '#4d8232', roughness: 0.78 });
-    const riceTipMat = new THREE.MeshStandardMaterial({ color: '#8cb33e', roughness: 0.72 });
+    this.waterMat = createWaterShaderMaterial();
 
     const paddies: [number, number, number, number][] = [
       [-14.5, -12.5, 16, 12],
@@ -1286,11 +1313,10 @@ export class IsanWorld {
       [16.5, -1.0, 12, 9],
     ];
     for (const [px, pz, pw, pd] of paddies) {
-      // Shimmering paddy water sheet
-      const water = new THREE.Mesh(new THREE.PlaneGeometry(pw - 0.5, pd - 0.5), waterMat);
+      // Animated GLSL ripple & Fresnel sky-reflecting paddy water sheet
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(pw - 0.5, pd - 0.5, 18, 14), this.waterMat);
       water.rotation.x = -Math.PI / 2;
-      water.position.set(px, 0.025, pz);
-      water.receiveShadow = true;
+      water.position.set(px, 0.03, pz);
       this.scene.add(water);
 
       // Earthen irrigation bunds (คันนา)
@@ -1298,56 +1324,48 @@ export class IsanWorld {
         const b = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.24, 0.48), bundMat);
         b.position.set(px, 0.12, pz + bz);
         b.receiveShadow = true;
+        b.castShadow = true;
         this.scene.add(b);
       }
       for (const bx of [-pw / 2, pw / 2]) {
         const b = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.24, pd), bundMat);
         b.position.set(px + bx, 0.12, pz);
         b.receiveShadow = true;
+        b.castShadow = true;
         this.scene.add(b);
-      }
-
-      // Stylized rice sprout clusters arranged neatly in rows
-      const cols = Math.floor(pw / 2.2);
-      const rows = Math.floor(pd / 2.2);
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const rx = px - pw / 2 + 1.2 + c * 2.1 + ((r + c) % 2) * 0.3;
-          const rz = pz - pd / 2 + 1.2 + r * 2.1;
-          const clump = new THREE.Mesh(
-            new THREE.ConeGeometry(0.38, 0.72, 6),
-            (r + c) % 3 === 0 ? riceTipMat : riceLeafMat
-          );
-          clump.position.set(rx, 0.34, rz);
-          clump.rotation.y = (r * 0.7 + c) * 0.8;
-          this.scene.add(clump);
-        }
       }
     }
 
-    // 2. Tranquil Lotus Pond (สระบัว) on the right courtyard lawn
-    const pondWater = new THREE.Mesh(new THREE.CircleGeometry(2.4, 24), waterMat);
+    // GPU Instanced Rice Stalks (~1,600) + Wild Grass & Pond Reeds (~540) with wind-sway vertex shader!
+    this.foliageHandle = buildInstancedFoliage(paddies);
+    this.scene.add(this.foliageHandle.riceMesh);
+    this.scene.add(this.foliageHandle.grassMesh);
+
+    // 2. Tranquil Lotus Pond (สระบัว) with Custom GLSL Water Shader + Procedural Multi-Petal Lotus Flowers!
+    const pondWater = new THREE.Mesh(new THREE.CircleGeometry(2.4, 32), this.waterMat);
     pondWater.rotation.x = -Math.PI / 2;
-    pondWater.position.set(9.2, 0.03, 2.2);
+    pondWater.position.set(9.2, 0.04, 2.2);
     this.scene.add(pondWater);
-    const pondRim = new THREE.Mesh(new THREE.TorusGeometry(2.42, 0.16, 8, 28), bundMat);
+    const pondRim = new THREE.Mesh(new THREE.TorusGeometry(2.42, 0.16, 8, 32), bundMat);
     pondRim.rotation.x = Math.PI / 2;
     pondRim.position.set(9.2, 0.06, 2.2);
+    pondRim.receiveShadow = true;
     this.scene.add(pondRim);
-    const padMat = new THREE.MeshStandardMaterial({ color: '#397334', roughness: 0.65 });
-    const lotusMat = new THREE.MeshStandardMaterial({ color: '#eb8ca6', roughness: 0.45 });
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + 0.3;
-      const rr = 0.65 + (i % 3) * 0.52;
+    const padMat = new THREE.MeshStandardMaterial({ color: '#397334', roughness: 0.58 });
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + 0.3;
+      const rr = 0.62 + (i % 3) * 0.52;
       const lx = 9.2 + Math.cos(a) * rr;
       const lz = 2.2 + Math.sin(a) * rr;
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 12), padMat);
-      pad.position.set(lx, 0.045, lz);
+      // Notched lily pad disc
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 16, 1, false, 0, Math.PI * 1.84), padMat);
+      pad.position.set(lx, 0.052, lz);
+      pad.rotation.y = a;
       this.scene.add(pad);
-      if (i % 3 === 0) {
-        const flower = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.16, 7), lotusMat);
-        flower.rotation.x = Math.PI;
-        flower.position.set(lx, 0.14, lz);
+      if (i % 2 === 0) {
+        const flower = buildProceduralLotusFlower();
+        flower.position.set(lx, 0.06, lz);
+        flower.rotation.y = a;
         this.scene.add(flower);
       }
     }
@@ -1375,19 +1393,25 @@ export class IsanWorld {
       }
     }
 
-    // 4. Soft Volumetric Golden Light Cone over Hero Mortar Counter
-    const beamGeo = new THREE.ConeGeometry(1.45, 2.55, 20, 1, true);
-    const beamMat = new THREE.MeshBasicMaterial({
-      color: '#ffcf86',
-      transparent: true,
-      opacity: 0.045,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-    });
-    const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.set(0, DECK_Y + 1.45, -2.10);
-    this.scene.add(beam);
+    // 4. Custom GLSL Volumetric Light Shafts: 3 Pendant Cones over Kitchen + 2 Slanted Golden-Hour Sunbeams!
+    const pendantGeo = new THREE.CylinderGeometry(0.16, 1.32, 2.35, 24, 1, true);
+    for (const px of [-2.35, 0, 2.35]) {
+      const pMat = createVolumetricLightMaterial('#ffcf86', px === 0 ? 0.14 : 0.085);
+      this.pendantBeamMats.push(pMat);
+      const cone = new THREE.Mesh(pendantGeo, pMat);
+      cone.position.set(px, DECK_Y + 1.40, -2.10);
+      this.scene.add(cone);
+    }
+
+    const sunShaftGeo = new THREE.CylinderGeometry(0.45, 1.85, 6.2, 20, 1, true);
+    for (const sx of [-2.6, 1.8]) {
+      const sMat = createVolumetricLightMaterial('#ffdfa6', 0.075);
+      this.sunBeamMats.push(sMat);
+      const shaft = new THREE.Mesh(sunShaftGeo, sMat);
+      shaft.position.set(sx, DECK_Y + 2.45, 0.9);
+      shaft.rotation.set(0.32, 0.18, -0.46);
+      this.scene.add(shaft);
+    }
 
     // 5. Walkable Backyard Herb Garden (สวนครัวหลังร้าน — พริก มะนาว มะละกอ) at GARDEN_POS!
     const bedWoodMat = new THREE.MeshStandardMaterial({ color: '#5c3c22', roughness: 0.82 });
@@ -2483,6 +2507,24 @@ export class IsanWorld {
 
     this.fireflyMat.opacity = Math.max(0, (t - 0.35) * 1.4);
     this.dustMat.opacity = THREE.MathUtils.lerp(0.42, 0.14, t);
+    this.colorGradePass.uniforms.uTimeOfDay.value = t;
+
+    // Sync custom GLSL Water Shader with live sun & sky atmosphere!
+    if (this.waterMat) {
+      this.waterMat.uniforms.uSunDir.value.copy(this.skyMat.uniforms.uSunDir.value);
+      this.waterMat.uniforms.uSunColor.value.copy(this.sunLight.color);
+      this.waterMat.uniforms.uSkyColor.value.copy(this.skyMat.uniforms.uTopColor.value);
+      this.waterMat.uniforms.uHorizonColor.value.copy(this.skyMat.uniforms.uHorizonColor.value);
+    }
+    // Sync Volumetric Light Shafts (sunbeams shine in golden hour; pendant cones brighten at dusk/night!)
+    for (let i = 0; i < this.pendantBeamMats.length; i++) {
+      const baseOp = i === 1 ? 0.15 : 0.09;
+      this.pendantBeamMats[i].uniforms.uOpacity.value = baseOp * THREE.MathUtils.lerp(0.45, 1.35, t);
+    }
+    for (const sm of this.sunBeamMats) {
+      sm.uniforms.uOpacity.value = 0.085 * Math.max(0, 1.0 - t * 1.45);
+    }
+
     this.town.updateAtmosphere(t);
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.color.set('#7a5b4a').lerp(new THREE.Color('#191722'), t);
@@ -2527,9 +2569,24 @@ export class IsanWorld {
     }
     this.camera.lookAt(this.camTarget);
 
-    // Living charcoal flicker + Radio speaker beat pulse + Guiding Beacon + Tropical Rain
+    // Living charcoal flicker + Water ripples + Instanced Foliage wind + Volumetric light wisps!
     const flicker = 1 + Math.sin(this.elapsed * 14.3) * 0.12 + Math.sin(this.elapsed * 23.7) * 0.07;
     this.grillEmberLight.intensity = 4.6 * flicker;
+    if (this.emberBedMat) {
+      this.emberBedMat.emissiveIntensity = 2.9 * flicker;
+    }
+    if (this.waterMat) {
+      this.waterMat.uniforms.uTime.value = this.elapsed;
+    }
+    if (this.foliageHandle) {
+      this.foliageHandle.uniforms.uTime.value = this.elapsed;
+    }
+    for (const pm of this.pendantBeamMats) {
+      pm.uniforms.uTime.value = this.elapsed;
+    }
+    for (const sm of this.sunBeamMats) {
+      sm.uniforms.uTime.value = this.elapsed;
+    }
 
     if (this.radioSpeakerCone) {
       const pulse = this.radioPlaying ? 1.0 + Math.sin(this.elapsed * 24.0) * 0.08 : 1.0;
