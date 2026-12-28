@@ -7,6 +7,7 @@ import {
 } from '../textures';
 import { ShopVenueId } from '../types';
 import { CharacterRig, CharacterStyleOptions, DECK_Y } from './IsanWorld';
+import { HOME_COLLIDERS } from './FamilyHome';
 
 export const SIDEWALK_Y = 0.06;
 export const ROAD_Y = 0.015;
@@ -87,6 +88,8 @@ export function resolveWorldCollisions(
     { minX: 18.1, maxX: 22.7, minZ: 28.38, maxZ: 29.82 },  // ร้านอาหารทะเล
     { minX: 7.8, maxX: 13.0, minZ: 22.62, maxZ: 24.18 },   // ร้านผักสด
     { minX: 16.8, maxX: 21.6, minZ: 22.68, maxZ: 24.12 },  // ร้านลูกชิ้น
+    // --- Family Home ("บ้านสวนครอบครัว") walkable walls & interior furniture ---
+    ...HOME_COLLIDERS,
   ];
   if (unlockedTableCount >= 3) boxes.push({ minX: -3.37, maxX: -1.93, minZ: 2.53, maxZ: 3.37 });
   if (unlockedTableCount >= 4) boxes.push({ minX: 1.93, maxX: 3.37, minZ: 2.53, maxZ: 3.37 });

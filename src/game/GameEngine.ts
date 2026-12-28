@@ -18,6 +18,7 @@ import {
   TRASH_POS,
 } from '../scene/IsanWorld';
 import { resolveWorldCollisions, VENUE_NAMES, VENUE_POSITIONS } from '../scene/TownDistrict';
+import { HOME_FLOOR_Y, HOME_INTERACT_POS } from '../scene/FamilyHome';
 import {
   ACHIEVEMENTS,
   ActiveDialogue,
@@ -31,12 +32,14 @@ import {
   DailyEventId,
   DaySummary,
   DishId,
+  FamilyState,
   GamePhase,
   GameSnapshot,
   getChefRank,
   getDishMasteryLevel,
   GraphicsQuality,
   GrillSlotState,
+  HomeMiniGameState,
   INGREDIENT_MAP,
   INGREDIENTS,
   INITIAL_SHOP_ITEMS,
@@ -148,6 +151,26 @@ export class GameEngine {
     targetTosses: 5,
     readyToPlate: false,
   };
+  private family: FamilyState = {
+    warmth: 45,
+    fatherRecovery: 20,
+    mealsShared: 0,
+    fishCaught: 0,
+    homeBuffActive: false,
+    careDoneToday: false,
+    mealDoneToday: false,
+  };
+  private miniGame: HomeMiniGameState = {
+    kind: 'none',
+    cursor: 0.5,
+    dir: 1,
+    zoneStart: 0.36,
+    zoneEnd: 0.64,
+    hits: 0,
+    targetHits: 3,
+    message: '',
+  };
+  private inHome = false;
   private grillSlots: GrillSlotState[] = [
     { index: 0, dishId: 'kai_yang', state: 'empty', progress: 0 },
     { index: 1, dishId: 'kai_yang', state: 'empty', progress: 0 },
@@ -983,9 +1006,194 @@ export class GameEngine {
       this.interactHoldShelf();
     } else if (this.nearStation === 'trash') {
       this.discardUnwantedOrLast();
+    } else if (this.nearStation === 'pond') {
+      this.startFishingMiniGame();
+    } else if (this.nearStation === 'home') {
+      this.setDrawer('home');
     } else if (this.nearStation === 'table' && this.nearTableIndex >= 0) {
       this.interactTable(this.nearTableIndex);
     }
+  }
+
+  /** Walk/teleport right into the Family Home to visit Father, Mother & Sibling */
+  goHome(): void {
+    this.sound.unlock();
+    if (this.phase !== 'playing') return;
+    this.clearAllInputs();
+    this.cameraMode = 'overview';
+    this.activeDrawer = 'none';
+    this.world.chef.pos.set(-16.5, HOME_FLOOR_Y, 1.85);
+    this.world.chef.root.position.copy(this.world.chef.pos);
+    this.world.chef.target = null;
+    this.world.chef.facing = Math.PI;
+    this.world.chef.root.rotation.y = Math.PI;
+    this.viewYaw = 0;
+    if (this.viewPerspective === 'iso') this.viewPerspective = 'tp';
+    this.inHome = true;
+    this.nearStation = 'home';
+    this.sound.playPlate();
+    this.showToast('กลับมาถึงบ้านสวนแล้ว — พ่อ แม่ และน้องกำลังรออยู่ข้างใน!', 'green');
+    this.emit();
+  }
+
+  returnToShop(): void {
+    this.sound.unlock();
+    if (this.phase !== 'playing') return;
+    this.clearAllInputs();
+    this.cameraMode = 'overview';
+    this.activeDrawer = 'none';
+    this.miniGame.kind = 'none';
+    this.world.chef.pos.set(0, DECK_Y, -0.45);
+    this.world.chef.root.position.copy(this.world.chef.pos);
+    this.world.chef.target = null;
+    this.inHome = false;
+    this.sound.playPlate();
+    this.showToast('กลับมาที่หน้าร้านครัวอีสานพร้อมเปิดเตา!', 'gold');
+    this.emit();
+  }
+
+  shareMealWithFamily(): void {
+    this.sound.unlock();
+    if (this.carried.length === 0) {
+      this.showToast('ทำกับข้าวจากร้านใส่ถาดมาก่อน แล้วค่อยนำมาฝากพ่อแม่น้องนะ', 'terracotta');
+      this.sound.playError();
+      return;
+    }
+    const dish = this.carried.pop()!;
+    this.syncChefTrayVisual();
+    this.family.mealsShared += 1;
+    this.family.mealDoneToday = true;
+    this.family.warmth = Math.min(100, this.family.warmth + 18);
+    this.family.fatherRecovery = Math.min(100, this.family.fatherRecovery + 5);
+    this.family.homeBuffActive = true;
+    this.sound.playServeSuccess();
+    this.showToast(
+      `แม่คำ: "ขอบใจมากลูก! ${RECIPES[dish.dishId].shortTh} หอมน่ากินจัง" (+ความอบอุ่น & บัฟกำลังใจจากบ้าน)`,
+      'green'
+    );
+    this.emit();
+  }
+
+  contributeFamilySupport(): void {
+    this.sound.unlock();
+    const cost = 150;
+    if (this.cash < cost) {
+      this.showToast(`ต้องมีเงินอย่างน้อย ฿${cost} เพื่อช่วยค่ารักษาพ่อและค่าเทอมน้อง`, 'terracotta');
+      this.sound.playError();
+      return;
+    }
+    this.cash -= cost;
+    this.family.fatherRecovery = Math.min(100, this.family.fatherRecovery + 14);
+    this.family.warmth = Math.min(100, this.family.warmth + 10);
+    this.family.homeBuffActive = true;
+    this.sound.playUpgrade();
+    this.showToast(
+      `มอบเงิน ฿${cost} ช่วยค่ายาพ่อ & ค่าสมุดน้องต้นข้าว (พ่อฟื้นตัว ${this.family.fatherRecovery}%)`,
+      'gold'
+    );
+    this.emit();
+  }
+
+  restAtHome(): void {
+    this.sound.unlock();
+    this.activeDrawer = 'none';
+    this.miniGame.kind = 'none';
+    this.family.careDoneToday = false;
+    this.family.mealDoneToday = false;
+    this.showToast('นอนพักผ่อนเต็มอิ่มที่บ้าน พร้อมลุยวันใหม่!', 'green');
+    this.endDay();
+  }
+
+  startFishingMiniGame(): void {
+    this.sound.unlock();
+    this.clearAllInputs();
+    this.activeDrawer = 'none';
+    this.miniGame = {
+      kind: 'fishing',
+      cursor: 0.15,
+      dir: 1,
+      zoneStart: 0.38,
+      zoneEnd: 0.62,
+      hits: 0,
+      targetHits: 3,
+      message: 'กด "ดึงเบ็ด!" หรือ Spacebar ให้ตรงแถบสีทอง 3 ครั้งเพื่อจับปลาสด!',
+    };
+    this.emit();
+  }
+
+  startMassageMiniGame(): void {
+    this.sound.unlock();
+    this.clearAllInputs();
+    this.activeDrawer = 'none';
+    this.miniGame = {
+      kind: 'massage',
+      cursor: 0.2,
+      dir: 1,
+      zoneStart: 0.34,
+      zoneEnd: 0.66,
+      hits: 0,
+      targetHits: 4,
+      message: 'กด "นวดคลายเส้น" หรือ Spacebar ให้ตรงแถบสีเขียว 4 ครั้งเพื่อช่วยฟื้นฟูขาพ่อ!',
+    };
+    this.emit();
+  }
+
+  hitMiniGameAction(): void {
+    this.sound.unlock();
+    const mg = this.miniGame;
+    if (mg.kind === 'none') return;
+    const hit = mg.cursor >= mg.zoneStart && mg.cursor <= mg.zoneEnd;
+    if (hit) {
+      mg.hits += 1;
+      this.sound.playPlate();
+      // Shift sweet zone slightly for fun replayability
+      const width = mg.kind === 'fishing' ? 0.22 : 0.28;
+      mg.zoneStart = 0.16 + Math.random() * (0.68 - width);
+      mg.zoneEnd = mg.zoneStart + width;
+      if (mg.hits >= mg.targetHits) {
+        if (mg.kind === 'fishing') {
+          const catches = [
+            { name: 'ปลานิลตัวโต', cash: 85 },
+            { name: 'ปลาดุกนาสด', cash: 95 },
+            { name: 'ปลาช่อนใหญ่', cash: 130 },
+          ];
+          const caught = catches[Math.floor(Math.random() * catches.length)];
+          this.cash += caught.cash;
+          this.family.fishCaught += 1;
+          this.family.warmth = Math.min(100, this.family.warmth + 6);
+          this.sound.playUpgrade();
+          this.showToast(`ตกได้ "${caught.name}" ขายสด/ทำกับข้าวได้ +฿${caught.cash} และ +6 ความอบอุ่น!`, 'green');
+        } else {
+          this.family.fatherRecovery = Math.min(100, this.family.fatherRecovery + 12);
+          this.family.warmth = Math.min(100, this.family.warmth + 14);
+          this.family.careDoneToday = true;
+          this.family.homeBuffActive = true;
+          this.sound.playServeSuccess();
+          this.showToast(
+            `พ่อ: "สบายขาขึ้นเยอะเลยลูก ขอบใจนะ" (พ่อฟื้นตัว ${this.family.fatherRecovery}% · ได้บัฟกำลังใจจากบ้าน!)`,
+            'green'
+          );
+        }
+        this.miniGame.kind = 'none';
+      } else {
+        mg.message =
+          mg.kind === 'fishing'
+            ? `เยี่ยม! ปลาติดเบ็ดแล้ว (${mg.hits}/${mg.targetHits}) ดึงต่อเลย!`
+            : `จังหวะนวดกำลังดี! (${mg.hits}/${mg.targetHits}) ทำต่อเลย`;
+      }
+    } else {
+      this.sound.playError();
+      mg.message =
+        mg.kind === 'fishing'
+          ? 'พลาดจังหวะนิดเดียว! รอเข็มเข้าแถบสีทองแล้วกดใหม่'
+          : 'เบาไป/แรงไปนิด! กดให้ตรงแถบสีเขียวอ่อนโยน';
+    }
+    this.emit();
+  }
+
+  closeMiniGame(): void {
+    this.miniGame.kind = 'none';
+    this.emit();
   }
 
   setDrawer(drawer: GameSnapshot['activeDrawer']): void {
@@ -2072,6 +2280,22 @@ export class GameEngine {
       return;
     }
 
+    // Check Family Home clickable areas (Fish Pond, Father's Bed, Dining Table)
+    const homeAct = this.world.pickHomeAction(this.raycaster);
+    if (homeAct) {
+      if (homeAct === 'fishing') {
+        this.world.chef.target = HOME_INTERACT_POS.fishPond.clone();
+        this.pendingAction = () => this.startFishingMiniGame();
+      } else if (homeAct === 'father_care') {
+        this.world.chef.target = HOME_INTERACT_POS.fatherBed.clone();
+        this.pendingAction = () => this.setDrawer('home');
+      } else if (homeAct === 'family_meal') {
+        this.world.chef.target = HOME_INTERACT_POS.dining.clone();
+        this.pendingAction = () => this.setDrawer('home');
+      }
+      return;
+    }
+
     // Check dining table click
     const tableGroups = this.world.tableVisuals.filter((t) => t.unlocked).map((t) => t.group);
     const tHits = this.raycaster.intersectObjects(tableGroups, true);
@@ -2105,12 +2329,12 @@ export class GameEngine {
       }
     }
 
-    // Walk to restaurant deck OR outside sidewalk/road/plaza/market/supermarket interiors!
-    const floorHit = this.raycaster.intersectObjects([this.world.floorMesh, this.world.town.walkPlane], false)[0];
+    // Walk to restaurant deck, Family Home floor, OR outside sidewalk/road/plaza/market/supermarket interiors!
+    const floorHit = this.raycaster.intersectObjects([this.world.floorMesh, this.world.town.walkPlane, this.world.familyHome.floorMesh], false)[0];
     if (floorHit) {
       this.pendingAction = null;
       const clampedX = THREE.MathUtils.clamp(floorHit.point.x, -23.0, 23.0);
-      const clampedZ = THREE.MathUtils.clamp(floorHit.point.z, -1.15, 33.2);
+      const clampedZ = THREE.MathUtils.clamp(floorHit.point.z, -4.35, 33.2);
       const safe = resolveWorldCollisions(clampedX, clampedZ, this.unlockedTableCount());
       this.world.chef.target = new THREE.Vector3(safe.x, this.world.groundYAt(safe.x, safe.z), safe.z);
     }
@@ -2188,6 +2412,12 @@ export class GameEngine {
           return;
         }
       }
+    }
+
+    if (this.miniGame.kind !== 'none' && (e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+      e.preventDefault();
+      this.hitMiniGameAction();
+      return;
     }
 
     if (e.code === 'KeyE' && !e.repeat) {
@@ -2415,6 +2645,17 @@ export class GameEngine {
           break;
         }
       }
+    }
+    this.inHome = p.x >= -21.2 && p.x <= -11.8 && p.z >= -4.6 && p.z <= 4.45;
+    if (p.distanceTo(HOME_INTERACT_POS.fishPond) < 2.25) {
+      this.nearStation = 'pond';
+      this.nearTableIndex = -1;
+      return;
+    }
+    if (this.inHome) {
+      this.nearStation = 'home';
+      this.nearTableIndex = -1;
+      return;
     }
     if (p.distanceTo(STATION_STAND_POS.mortar) < 0.85) this.nearStation = 'mortar';
     else if (p.distanceTo(STATION_STAND_POS.grill) < 0.80) this.nearStation = 'grill';
@@ -2655,6 +2896,9 @@ export class GameEngine {
       claimedAchievements: [...this.claimedAchievements],
       readyAchievements: this.getReadyAchievements(),
       nearStation: this.nearStation,
+      inHome: this.inHome,
+      family: { ...this.family },
+      miniGame: { ...this.miniGame },
       nearTableIndex: this.nearTableIndex,
       daySummary: this.daySummary,
       toast: this.toast,
@@ -2703,6 +2947,16 @@ export class GameEngine {
       }
       if (this.gardenReady && !isNarrowMobile) {
         stations.push(['st_garden', GARDEN_POS.clone().add(new THREE.Vector3(0, 1.0, 0)), 'สวนครัว (เก็บฟรี)']);
+      }
+      // Family Home & Fish Pond markers when near home or strolling West
+      if (this.world.chef.pos.x < -5.0 || this.inHome) {
+        stations.push(['st_home', new THREE.Vector3(-16.5, HOME_FLOOR_Y + 2.45, 3.2), 'บ้านสวนครอบครัว (พ่อ · แม่ · น้อง)']);
+        stations.push(['st_pond', new THREE.Vector3(-10.3, 0.95, 1.4), 'บ่อปลาหน้าบ้าน (ตกปลา)']);
+      }
+      if (this.inHome) {
+        stations.push(['st_dad', new THREE.Vector3(-17.85, HOME_FLOOR_Y + 1.85, -2.55), `พ่อ (ฟื้นตัว ${this.family.fatherRecovery}%)`]);
+        stations.push(['st_mom', new THREE.Vector3(-14.65, HOME_FLOOR_Y + 1.80, -3.12), 'แม่คำ']);
+        stations.push(['st_sib', new THREE.Vector3(-19.05, HOME_FLOOR_Y + 1.62, 0.92), 'น้องต้นข้าว']);
       }
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
       const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
@@ -2823,7 +3077,7 @@ export class GameEngine {
           if (move.lengthSq() > 0) move.normalize();
 
           const rawX = THREE.MathUtils.clamp(this.world.chef.pos.x + move.x * speed * dt, -23.0, 23.0);
-          const rawZ = THREE.MathUtils.clamp(this.world.chef.pos.z + move.z * speed * dt, -1.15, 33.2);
+          const rawZ = THREE.MathUtils.clamp(this.world.chef.pos.z + move.z * speed * dt, -4.35, 33.2);
           const resolved = resolveWorldCollisions(rawX, rawZ, this.unlockedTableCount());
           this.world.chef.pos.x = resolved.x;
           this.world.chef.pos.z = resolved.z;
@@ -2992,6 +3246,19 @@ export class GameEngine {
       }
     }
 
+    // Animate active home mini-game timing bar (Fishing or Father Massage)
+    if (this.miniGame.kind !== 'none') {
+      const speed = this.miniGame.kind === 'fishing' ? 1.15 : 0.85;
+      this.miniGame.cursor += this.miniGame.dir * dt * speed;
+      if (this.miniGame.cursor >= 0.98) {
+        this.miniGame.cursor = 0.98;
+        this.miniGame.dir = -1;
+      } else if (this.miniGame.cursor <= 0.02) {
+        this.miniGame.cursor = 0.02;
+        this.miniGame.dir = 1;
+      }
+    }
+
     this.world.setCameraMode(this.cameraMode, false, this.viewPerspective, this.viewYaw, this.orbitPitch);
     this.world.update(isPaused ? 0 : dt);
 
@@ -3003,7 +3270,8 @@ export class GameEngine {
     }
 
     this.emitTimer += dt;
-    if (this.emitTimer >= 0.12) {
+    const emitInterval = this.miniGame.kind !== 'none' ? 0.033 : 0.12;
+    if (this.emitTimer >= emitInterval) {
       this.emitTimer = 0;
       this.emit();
     }

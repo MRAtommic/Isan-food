@@ -789,6 +789,12 @@ export class GameUI {
         } else if (snap.nearStation === 'garden') {
           contextLabel = 'เก็บผักสวนครัว (ฟรี)';
           contextIcon = 'leaf';
+        } else if (snap.nearStation === 'pond') {
+          contextLabel = 'ตกปลาบ่อหน้าบ้าน';
+          contextIcon = 'coin';
+        } else if (snap.nearStation === 'home') {
+          contextLabel = 'คุยกับพ่อ·แม่·น้อง';
+          contextIcon = 'staff';
         } else if (snap.nearStation === 'table') {
           contextLabel = 'เสิร์ฟ / เก็บ';
           contextIcon = 'bell';
@@ -835,6 +841,7 @@ export class GameUI {
                   ? `<button class="hud-btn" data-action="pick-tomsaep">${iconSvg('tom_saep', 15)}<span>ต้มแซ่บ</span></button>`
                   : ''
               }
+              <button class="hud-btn ${snap.inHome ? 'is-active' : ''}" data-action="${snap.inHome ? 'return-shop' : 'go-home'}">${iconSvg('staff', 15)}<span>${snap.inHome ? 'กลับร้าน' : 'กลับบ้าน'}</span></button>
             </div>
           </div>
         `);
@@ -882,6 +889,8 @@ export class GameUI {
             </div>
             <div class="menu-grid">
               <button class="menu-tile" data-action="cycle-view">${iconSvg('camera', 20)}<span>เปลี่ยนมุมมอง (${viewTag})</span></button>
+              <button class="menu-tile" data-action="${snap.inHome ? 'return-shop' : 'go-home'}">${iconSvg('staff', 20)}<span>${snap.inHome ? 'กลับไปหน้าร้าน' : 'กลับบ้านหาพ่อแม่'}</span></button>
+              <button class="menu-tile" data-action="drawer-home">${iconSvg('quest', 20)}<span>ดูแลครอบครัว</span></button>
               <button class="menu-tile" data-action="toggle-fullscreen">${iconSvg(this.isFullscreen ? 'exit-fullscreen' : 'fullscreen', 20)}<span>${this.isFullscreen ? 'ออกเต็มจอ' : 'เล่นเต็มจอ'}</span></button>
               <button class="menu-tile" data-action="toggle-radio">${iconSvg('radio', 20)}<span>${snap.radioOn ? `${stInfo.nameTh}` : 'เปิดเพลงอีสาน'}</span></button>
               <button class="menu-tile" data-action="next-radio">${iconSvg('volume', 20)}<span>เปลี่ยนเพลง (${stInfo.freq})</span></button>
@@ -907,6 +916,94 @@ export class GameUI {
                   ? `<button class="menu-tile" data-action="pick-tomsaep">${iconSvg('tom_saep', 20)}<span>ตักต้มแซ่บ</span></button>`
                   : ''
               }
+            </div>
+          </div>
+        `);
+      } else if (snap.activeDrawer === 'home') {
+        const fam = snap.family;
+        parts.push(`
+          <div class="drawer">
+            <div class="drawer-head">
+              <div>
+                <div class="drawer-title">บ้านสวนครอบครัว</div>
+                <div class="hud-label">พ่อ · แม่คำ · น้องต้นข้าว (เดินชมเฟอร์นิเจอร์ในบ้านได้)</div>
+              </div>
+              <button class="btn-secondary btn-compact" data-action="close-drawer">ปิด</button>
+            </div>
+            <div class="drawer-list">
+              <div class="drawer-item" style="border-color:rgba(214,173,114,0.55)">
+                <div class="drawer-item-top">
+                  <div style="flex:1">
+                    <div class="drawer-item-name">อาการฟื้นตัวของพ่อ: ${fam.fatherRecovery}%</div>
+                    <div class="pound-bar" style="margin:6px 0"><div class="pound-fill" style="width:${fam.fatherRecovery}%;background:var(--pandan)"></div></div>
+                    <div class="drawer-item-name" style="margin-top:8px">ความอบอุ่นครอบครัว: ${fam.warmth}/100</div>
+                    <div class="pound-bar" style="margin:6px 0"><div class="pound-fill" style="width:${fam.warmth}%;background:var(--gold)"></div></div>
+                    <div class="drawer-item-desc" style="margin-top:6px">
+                      ${fam.homeBuffActive ? 'บัฟ "กำลังใจจากบ้าน" ทำงานอยู่ (+ทิปและลดลูกค้าหงุดหงิด)' : 'ฝากกับข้าวหรือนวดบำบัดให้พ่อเพื่อรับบัฟกำลังใจจากบ้าน'}
+                      · กับข้าวที่ฝาก ${fam.mealsShared} จาน · ปลาที่ตกได้ ${fam.fishCaught} ตัว
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="drawer-item">
+                <div class="drawer-item-top">
+                  <div style="flex:1">
+                    <div class="drawer-item-name">ฝากกับข้าวให้พ่อแม่น้องกินร่วมโต๊ะ</div>
+                    <div class="drawer-item-desc">นำอาหาร 1 จานจากถาดเสิร์ฟวางบนโต๊ะกินข้าว (+18 ความอบอุ่น · +5% ฟื้นตัวพ่อ · รับบัฟกำลังใจ)</div>
+                  </div>
+                </div>
+                <div class="drawer-item-foot">
+                  <span class="hud-label">${snap.carried.length > 0 ? `ถืออยู่ ${snap.carried.length} จาน` : 'ยังไม่มีอาหารบนถาด'}</span>
+                  <button class="btn-success btn-compact" data-action="family-meal" ${snap.carried.length === 0 ? 'disabled' : ''}>เสิร์ฟให้ครอบครัว</button>
+                </div>
+              </div>
+
+              <div class="drawer-item">
+                <div class="drawer-item-top">
+                  <div style="flex:1">
+                    <div class="drawer-item-name">มินิเกมนวดบำบัดฟื้นฟูขาพ่อ</div>
+                    <div class="drawer-item-desc">กดจังหวะนวดคลายเส้น 4 ครั้ง ช่วยให้พ่อเดินคล่องขึ้น (+12% ฟื้นตัวพ่อ · +14 ความอบอุ่น)</div>
+                  </div>
+                </div>
+                <div class="drawer-item-foot">
+                  <span class="hud-label">${fam.careDoneToday ? 'วันนี้บำบัดแล้ว (ทำซ้ำได้)' : 'พร้อมทำกายภาพ'}</span>
+                  <button class="btn-primary btn-compact" data-action="start-massage">เริ่มนวดบำบัด</button>
+                </div>
+              </div>
+
+              <div class="drawer-item">
+                <div class="drawer-item-top">
+                  <div style="flex:1">
+                    <div class="drawer-item-name">มินิเกมตกปลาบ่อหน้าบ้าน</div>
+                    <div class="drawer-item-desc">หย่อนเบ็ดกดจังหวะดึงปลานิล ปลาดุก หรือปลาช่อนสด (+฿85–฿130 · +6 ความอบอุ่น)</div>
+                  </div>
+                </div>
+                <div class="drawer-item-foot">
+                  <span class="hud-label">ตกได้แล้ว ${fam.fishCaught} ตัว</span>
+                  <button class="btn-primary btn-compact" data-action="start-fishing">ไปตกปลาหน้าบ้าน</button>
+                </div>
+              </div>
+
+              <div class="drawer-item">
+                <div class="drawer-item-top">
+                  <div style="flex:1">
+                    <div class="drawer-item-name">มอบเงินช่วยค่ายาพ่อ & ค่าสมุดน้องต้นข้าว</div>
+                    <div class="drawer-item-desc">มอบ ฿150 ให้แม่คำดูแลค่าใช้จ่ายในบ้าน (+14% ฟื้นตัวพ่อ · +10 ความอบอุ่น)</div>
+                  </div>
+                </div>
+                <div class="drawer-item-foot">
+                  <span class="hud-label">เงินสด ฿${snap.cash}</span>
+                  <button class="btn-secondary btn-compact" data-action="family-support" ${snap.cash < 150 ? 'disabled' : ''}>มอบเงิน ฿150</button>
+                </div>
+              </div>
+
+              <div class="drawer-item">
+                <div class="drawer-item-foot">
+                  <button class="btn-secondary btn-compact" data-action="return-shop">กลับไปหน้าร้านครัวอีสาน</button>
+                  <button class="btn-primary btn-compact" data-action="family-rest">นอนพักผ่อนจบวัน</button>
+                </div>
+              </div>
             </div>
           </div>
         `);
@@ -1351,6 +1448,38 @@ export class GameUI {
       `);
     }
 
+    // Interactive Home Mini-Game Overlay (Pond Fishing & Father Rehab Massage)
+    if (snap.phase === 'playing' && snap.miniGame.kind !== 'none') {
+      const mg = snap.miniGame;
+      const isFish = mg.kind === 'fishing';
+      const zoneLeft = Math.round(mg.zoneStart * 100);
+      const zoneW = Math.round((mg.zoneEnd - mg.zoneStart) * 100);
+      const cursorLeft = Math.round(mg.cursor * 100);
+      parts.push(`
+        <div class="minigame-overlay">
+          <div class="minigame-card">
+            <div class="drawer-head" style="margin-bottom:8px">
+              <div>
+                <div class="drawer-title">${isFish ? 'มินิเกมตกปลาบ่อหน้าบ้าน' : 'มินิเกมนวดบำบัดฟื้นฟูขาพ่อ'}</div>
+                <div class="hud-label">สำเร็จ ${mg.hits} / ${mg.targetHits} ครั้ง</div>
+              </div>
+              <button class="btn-secondary btn-compact" data-action="close-minigame">ปิด</button>
+            </div>
+            <div class="minigame-msg">${mg.message}</div>
+            <div class="minigame-track">
+              <div class="minigame-zone ${isFish ? 'gold' : 'green'}" style="left:${zoneLeft}%;width:${zoneW}%"></div>
+              <div class="minigame-needle" style="left:${cursorLeft}%"></div>
+            </div>
+            <div class="minigame-foot">
+              <button class="${isFish ? 'btn-primary' : 'btn-success'} minigame-hit-btn" data-action="hit-minigame">
+                ${isFish ? 'ดึงเบ็ด! (Space)' : 'นวดคลายเส้น! (Space)'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
     // Preserve exact drawer & horizontal strip scroll offsets across DOM re-renders!
     const prevDrawerEl = this.hudEl.querySelector<HTMLElement>('.drawer');
     const savedDrawerScroll =
@@ -1409,6 +1538,36 @@ export class GameUI {
             break;
           case 'drawer-recipes':
             this.engine.setDrawer('recipes');
+            break;
+          case 'go-home':
+            this.engine.goHome();
+            break;
+          case 'return-shop':
+            this.engine.returnToShop();
+            break;
+          case 'drawer-home':
+            this.engine.setDrawer('home');
+            break;
+          case 'family-meal':
+            this.engine.shareMealWithFamily();
+            break;
+          case 'family-support':
+            this.engine.contributeFamilySupport();
+            break;
+          case 'family-rest':
+            this.engine.restAtHome();
+            break;
+          case 'start-fishing':
+            this.engine.startFishingMiniGame();
+            break;
+          case 'start-massage':
+            this.engine.startMassageMiniGame();
+            break;
+          case 'hit-minigame':
+            this.engine.hitMiniGameAction();
+            break;
+          case 'close-minigame':
+            this.engine.closeMiniGame();
             break;
           case 'drawer-quests':
             this.engine.setDrawer('quests');

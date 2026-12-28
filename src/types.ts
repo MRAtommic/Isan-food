@@ -420,6 +420,28 @@ export interface ToastNotice {
   tone: 'gold' | 'green' | 'terracotta';
 }
 
+export interface FamilyState {
+  warmth: number; // 0..100
+  fatherRecovery: number; // 0..100
+  mealsShared: number;
+  fishCaught: number;
+  homeBuffActive: boolean;
+  careDoneToday: boolean;
+  mealDoneToday: boolean;
+}
+
+export interface HomeMiniGameState {
+  kind: 'none' | 'fishing' | 'massage';
+  cursor: number; // 0..1
+  dir: 1 | -1;
+  zoneStart: number;
+  zoneEnd: number;
+  hits: number;
+  targetHits: number;
+  message: string;
+  fishName?: string;
+}
+
 export interface DaySummary {
   day: number;
   servedCount: number;
@@ -451,7 +473,7 @@ export interface GameSnapshot {
   grillSlots: GrillSlotState[];
   upgrades: UpgradeDef[];
   staff: StaffDef[];
-  activeDrawer: 'none' | 'menu' | 'upgrades' | 'staff' | 'recipes' | 'settings' | 'quests' | 'shop_supermarket' | 'shop_electronics' | 'shop_market';
+  activeDrawer: 'none' | 'menu' | 'upgrades' | 'staff' | 'recipes' | 'settings' | 'quests' | 'home' | 'shop_supermarket' | 'shop_electronics' | 'shop_market';
   storyStep: number;
   debtPaid: number;
   debtGoal: number;
@@ -487,7 +509,10 @@ export interface GameSnapshot {
   prestigeLevel: number;
   claimedAchievements: string[];
   readyAchievements: string[];
-  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'garden' | 'hold' | 'trash' | 'laab' | 'tomsaep';
+  nearStation: 'none' | 'mortar' | 'grill' | 'steamer' | 'table' | 'radio' | 'garden' | 'hold' | 'trash' | 'laab' | 'tomsaep' | 'home' | 'pond';
+  inHome: boolean;
+  family: FamilyState;
+  miniGame: HomeMiniGameState;
   nearTableIndex: number;
   daySummary: DaySummary | null;
   toast: ToastNotice | null;

@@ -30,6 +30,7 @@ import {
 } from '../textures';
 import { CameraMode, DishId, INGREDIENT_MAP, INGREDIENTS, IngredientId, ViewPerspective } from '../types';
 import { ROAD_Y, SIDEWALK_Y, TownDistrict } from './TownDistrict';
+import { FamilyHome, HOME_FLOOR_Y } from './FamilyHome';
 
 export const DECK_Y = 0.22;
 export const COUNTER_TOP_Y = DECK_Y + 0.86; // 1.08m
@@ -184,6 +185,11 @@ export class IsanWorld {
   private rainPoints: THREE.Points | null = null;
   private rainActive = false;
   private fatherRig: CharacterRig | null = null;
+  private homeFatherRig: CharacterRig | null = null;
+  private motherRig: CharacterRig | null = null;
+  private siblingRig: CharacterRig | null = null;
+  readonly familyHome: FamilyHome;
+  private homeDuskRatio = 0;
   private fanHeadGroup: THREE.Object3D | null = null;
   private fanBladesObj: THREE.Object3D | null = null;
   private signageGlowMat: THREE.MeshStandardMaterial | null = null;
@@ -296,6 +302,8 @@ export class IsanWorld {
     this.buildGuidingBeacon();
     this.town = new TownDistrict();
     this.scene.add(this.town.group);
+    this.familyHome = new FamilyHome(this.woodTex, this.bambooTex, this.clayTex);
+    this.scene.add(this.familyHome.group);
     this.scene.add(this.mortarContentsGroup);
     this.mortarContentsGroup.position.set(MORTAR_POS.x, MORTAR_POS.y + 0.16, MORTAR_POS.z);
     this.scene.add(this.lanternUpgradeGroup);
@@ -395,6 +403,7 @@ export class IsanWorld {
     this.town.setupGrandMarket(loaded['grand_market.glb']);
     this.town.setupVehicles(loaded['town_vehicles.glb']);
     this.town.setupLifeNPCs((s, a, h, c, o) => this.createCharacter(s, a, h, c, o));
+    this.setupFamilyMembers();
   }
 
   /** Exact vertical ground height for veranda, steps, sidewalks, asphalt road & shop interiors */
@@ -403,6 +412,9 @@ export class IsanWorld {
     if (x >= -8.0 && x <= -5.0 && z >= -3.2 && z <= -0.1) return DECK_Y;
     if (x >= 5.0 && x <= 8.0 && z >= -0.3 && z <= 2.7) return DECK_Y;
     if (x >= -1.4 && x <= 1.4 && z > 4.35 && z <= 4.85) return (DECK_Y + SIDEWALK_Y) * 0.5;
+    // Family Home ("บ้านสวนครอบครัว") raised wooden deck, front porch & entry stairs
+    if (x >= -21.15 && x <= -11.85 && z >= -4.55 && z <= 4.42) return HOME_FLOOR_Y;
+    if (x >= -17.85 && x <= -15.15 && z > 4.42 && z <= 5.05) return (HOME_FLOOR_Y + SIDEWALK_Y) * 0.5;
     if (z >= 7.4 && z <= 14.4) return ROAD_Y;
     if (z > 4.8 && z < 7.4) return SIDEWALK_Y;
     // Supermarket, Electronics Showroom & Grand Market interior slabs sit +0.14m above plaza!
@@ -1502,7 +1514,6 @@ export class IsanWorld {
       [-14.5, -12.5, 16, 12],
       [2.5, -13.5, 16, 12],
       [19.5, -12.5, 15, 12],
-      [-16.5, -1.0, 12, 9],
       [16.5, -1.0, 12, 9],
     ];
     for (const [px, pz, pw, pd] of paddies) {
@@ -1734,6 +1745,71 @@ export class IsanWorld {
   setRainWeather(active: boolean): void {
     this.rainActive = active;
     if (this.rainPoints) this.rainPoints.visible = active;
+  }
+
+  private setupFamilyMembers(): void {
+    if (!this.characterTemplate) return;
+    // 1. พ่อ (Father) resting near his recovery bed in the back-left corner of home
+    const dad = this.createCharacter('#e4dcd0', '#634832', '#75726e', false, {
+      hair: 'short',
+      showApron: false,
+      skinColor: '#c99770',
+      pantsColor: '#2d2620',
+      glasses: true,
+      mustache: true,
+      scarf: true,
+      faceScale: [1.06, 0.96, 1.03],
+      heightScale: 1.0,
+    });
+    dad.pos.set(-17.85, HOME_FLOOR_Y, -2.55);
+    dad.root.position.copy(dad.pos);
+    dad.root.rotation.y = 0.65;
+    this.scene.add(dad.root);
+    this.homeFatherRig = dad;
+
+    // 2. แม่คำ (Mother) preparing dinner near the home dining table & kitchen
+    const mom = this.createCharacter('#a64d5c', '#d8b98a', '#261d1a', false, {
+      hair: 'bun',
+      showApron: true,
+      skinColor: '#d9ad86',
+      pantsColor: '#3a2c38',
+      sashVariant: 2,
+      faceScale: [0.97, 0.98, 0.98],
+      heightScale: 0.95,
+    });
+    mom.pos.set(-14.65, HOME_FLOOR_Y, -3.12);
+    mom.root.position.copy(mom.pos);
+    mom.root.rotation.y = 0.25;
+    this.scene.add(mom.root);
+    this.motherRig = mom;
+
+    // 3. น้องต้นข้าว (Younger sibling) studying at the study desk in front-left corner
+    const sib = this.createCharacter('#4f86b8', '#e6c278', '#1d1816', false, {
+      hair: 'bob',
+      showApron: false,
+      skinColor: '#e0b792',
+      pantsColor: '#243045',
+      bag: false,
+      faceScale: [0.94, 0.96, 0.95],
+      heightScale: 0.80,
+    });
+    sib.pos.set(-19.05, HOME_FLOOR_Y, 0.92);
+    sib.root.position.copy(sib.pos);
+    sib.root.rotation.y = -1.15;
+    this.scene.add(sib.root);
+    this.siblingRig = sib;
+  }
+
+  pickHomeAction(raycaster: THREE.Raycaster): 'fishing' | 'father_care' | 'family_meal' | null {
+    const hits = raycaster.intersectObjects([
+      this.familyHome.pondHitbox,
+      this.familyHome.bedHitbox,
+      this.familyHome.diningHitbox,
+    ]);
+    if (hits.length > 0) {
+      return (hits[0].object.userData.homeAction as 'fishing' | 'father_care' | 'family_meal') ?? null;
+    }
+    return null;
   }
 
   spawnFatherNPC(): void {
@@ -2741,6 +2817,7 @@ export class IsanWorld {
     const isStationClose = !isTitle && (mode === 'mortar' || mode === 'grill' || mode === 'steamer' || mode === 'laab');
     this.chef.root.visible = !isFp && !isStationClose;
     this.town.updateInteriorCutaway(this.chef.pos, isFp);
+    this.familyHome.updateInteriorCutaway(this.chef.pos, isFp);
 
     if (isTitle) {
       const a = Math.sin(this.elapsed * 0.12) * 0.34;
@@ -2886,6 +2963,7 @@ export class IsanWorld {
       sm.uniforms.uOpacity.value = 0.085 * Math.max(0, 1.0 - t * 1.45);
     }
 
+    this.homeDuskRatio = t;
     this.town.updateAtmosphere(t);
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.color.set('#7a5b4a').lerp(new THREE.Color('#191722'), t);
@@ -2964,6 +3042,15 @@ export class IsanWorld {
     }
     if (this.fatherRig) {
       this.fatherRig.body.position.y = this.fatherRig.baseBodyY + Math.sin(this.elapsed * 2.1) * 0.014;
+    }
+    if (this.homeFatherRig) {
+      this.homeFatherRig.body.position.y = this.homeFatherRig.baseBodyY + Math.sin(this.elapsed * 1.9) * 0.012;
+    }
+    if (this.motherRig) {
+      this.motherRig.body.position.y = this.motherRig.baseBodyY + Math.sin(this.elapsed * 2.3 + 1.0) * 0.013;
+    }
+    if (this.siblingRig) {
+      this.siblingRig.body.position.y = this.siblingRig.baseBodyY + Math.sin(this.elapsed * 2.7 + 2.0) * 0.014;
     }
     if (this.rainActive && this.rainPoints) {
       const posAttr = this.rainPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -3142,6 +3229,7 @@ export class IsanWorld {
     this.fireflies.position.y = Math.sin(this.elapsed * 0.9) * 0.16;
     this.fireflies.rotation.y -= dt * 0.03;
     this.town.update(dt);
+    this.familyHome.update(dt, this.elapsed, this.homeDuskRatio);
 
     if (this.graphicsQuality === 'low') {
       this.renderer.render(this.scene, this.camera);

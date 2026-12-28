@@ -2499,3 +2499,77 @@ body {
     gap: 4px;
   }
 }
+
+/* ---------- Home Mini-Game Timing Overlay (Pond Fishing & Father Care) ---------- */
+.minigame-overlay {
+  position: fixed;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  z-index: 65;
+  pointer-events: auto;
+  width: min(440px, calc(100vw - 24px));
+}
+
+.minigame-card {
+  background: rgba(25, 18, 13, 0.92);
+  border: 1px solid rgba(226, 182, 114, 0.45);
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+}
+
+.minigame-msg {
+  font-size: 13px;
+  color: var(--cream);
+  margin-bottom: 12px;
+}
+
+.minigame-track {
+  position: relative;
+  height: 24px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.minigame-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 8px;
+}
+
+.minigame-zone.gold {
+  background: linear-gradient(90deg, rgba(236, 179, 79, 0.55), rgba(255, 208, 110, 0.85), rgba(236, 179, 79, 0.55));
+}
+
+.minigame-zone.green {
+  background: linear-gradient(90deg, rgba(88, 174, 102, 0.55), rgba(122, 214, 132, 0.85), rgba(88, 174, 102, 0.55));
+}
+
+.minigame-needle {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 6px;
+  margin-left: -3px;
+  border-radius: 4px;
+  background: #fff9eb;
+  box-shadow: 0 0 10px rgba(255, 240, 190, 0.95);
+}
+
+.minigame-foot {
+  display: flex;
+  justify-content: center;
+}
+
+.minigame-hit-btn {
+  width: 100%;
+  padding: 11px 16px;
+  font-size: 15px;
+  font-weight: 700;
+}
