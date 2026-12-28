@@ -973,13 +973,13 @@ export class IsanWorld {
     // 3D Stainless Laab Mixing Bowl & Stirring Ladle Station (หม้อรวนและคลุกลาบหมู ฝั่งซ้ายเคาน์เตอร์!)
     const laabGroup = new THREE.Group();
     laabGroup.position.copy(LAAB_POS);
-    const steelMat = new THREE.MeshStandardMaterial({ color: '#cfd6dc', roughness: 0.24, metalness: 0.85 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: '#cfd6dc', roughness: 0.24, metalness: 0.85, side: THREE.DoubleSide });
     const darkIronMat = new THREE.MeshStandardMaterial({ color: '#2a2826', roughness: 0.72, metalness: 0.45 });
     const laabStove = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.09, 16), darkIronMat);
     laabStove.position.y = 0.045;
     laabStove.castShadow = true;
     laabGroup.add(laabStove);
-    const laabPot = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.145, 0.15, 22, 1, false), steelMat);
+    const laabPot = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.145, 0.15, 22, 1, true), steelMat);
     laabPot.position.y = 0.16;
     laabPot.castShadow = true;
     laabPot.receiveShadow = true;
@@ -989,11 +989,11 @@ export class IsanWorld {
     laabRim.position.y = 0.235;
     laabGroup.add(laabRim);
     const laabInner = new THREE.Mesh(
-      new THREE.CircleGeometry(0.195, 20),
-      new THREE.MeshStandardMaterial({ color: '#565c62', roughness: 0.35, metalness: 0.75 })
+      new THREE.CircleGeometry(0.148, 20),
+      new THREE.MeshStandardMaterial({ color: '#6b727a', roughness: 0.35, metalness: 0.78 })
     );
     laabInner.rotation.x = -Math.PI / 2;
-    laabInner.position.y = 0.14;
+    laabInner.position.y = 0.095;
     laabGroup.add(laabInner);
     // Side handles on the mixing pot
     for (const sx of [-0.22, 0.22]) {
@@ -1002,8 +1002,8 @@ export class IsanWorld {
       handle.rotation.y = Math.PI / 2;
       laabGroup.add(handle);
     }
-    // Dynamic Laab ingredients mound inside pot
-    this.laabContentsGroup.position.set(0, 0.165, 0);
+    // Dynamic Laab ingredients mound inside open pot
+    this.laabContentsGroup.position.set(0, 0.125, 0);
     laabGroup.add(this.laabContentsGroup);
     // Animated stainless stirring ladle
     const lLadle = new THREE.Group();
